@@ -54,6 +54,30 @@ services:
       retries: 5
       start_period: 15s
 
+  traffic-generator:
+    build:
+      context: ./traffic-generator
+      dockerfile: Dockerfile
+    image: banking-traffic-generator:0.1.0
+    container_name: banking-traffic-generator
+    profiles: ["traffic"]
+    restart: "no"
+    env_file:
+      - .env
+    environment:
+      TG_TARGET_BASE_URL: http://api:8000
+      TG_ENABLE_METRICS_SERVER: "true"
+      TG_METRICS_PORT: "9105"
+      TG_REQUEST_RATE_PER_SEC: ${TG_REQUEST_RATE_PER_SEC:-2.0}
+      TG_RANDOM_SEED: ${TG_RANDOM_SEED:-20261205}
+    ports:
+      - "127.0.0.1:${TG_METRICS_PORT:-9105}:9105"
+    depends_on:
+      api:
+        condition: service_healthy
+    networks:
+      - api_net
+
 networks:
   internal_net:
     driver: bridge

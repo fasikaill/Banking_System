@@ -2,7 +2,7 @@
 
 > **Educational Simulation Only:** This repository implements an isolated synthetic banking API and database prototype for academic/internship research (Addis Ababa University — Computer Engineering Stream). It uses **synthetic data only** and **must never** connect to Commercial Bank of Ethiopia (CBE) production systems, real customer records, or confidential internal networks.
 
-**Current milestone:** Phase 0 (Repository & Environment Discovery) and Phase 1 (Dockerized FastAPI + PostgreSQL Banking MVP).  
+**Current milestone:** Phase 0, Phase 1 (Dockerized FastAPI + PostgreSQL Banking MVP), and Phase 2 (Synthetic Traffic Generator & Reconciliation) implemented and verified.  
 **Source of truth:** [Master_Plan.md](Master_Plan.md)
 
 ---
@@ -154,6 +154,20 @@ pytest
 - **No authentication/authorization:** Intentional for Phase 1 local lab focus. Bind `API_BIND_HOST=127.0.0.1` for local development or restrict to a dedicated GNS3 host-only adapter with host firewall rules in Phase 4.
 - **Not for real money:** All currencies (`ETB` default) and accounts are simulated.
 
-## Next Phase (Phase 2)
+## Next Phase (Phase 3)
 
-Build the separate `traffic-generator` service to send configurable, deterministic synthetic workloads (`BR-01`, `BR-02`, `BR-03` across `BRANCH`, `ATM`, `POS`) and reconcile client-observed outcomes against database transaction counts and `/metrics`.
+Deploy the centralized Docker Compose observability stack (Prometheus, Grafana, Loki, Grafana Alloy, PostgreSQL Exporter, SNMP Exporter, and Blackbox Exporter) and verify metrics scraping and log ingestion.
+
+## Phase 2 — Synthetic Traffic Generator
+
+Run the configurable traffic generator on demand (requires `api` and `postgres` running):
+
+```bash
+# Run deterministic batch of 100 requests and reconcile with PostgreSQL
+docker compose --profile traffic run --rm traffic-generator \
+  python -m generator.cli --base-url http://api:8000 --rate 5 --max-requests 100 --seed 20261205 \
+  --reconcile-db-url "postgresql+psycopg://<user>:<password>@postgres:5432/<db>"
+
+# Or run continuously with Prometheus client metrics exposed on 127.0.0.1:9105/metrics
+docker compose --profile traffic up --build -d traffic-generator
+```

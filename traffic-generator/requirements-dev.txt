@@ -1,0 +1,5 @@
+-r requirements.txt
+pytest==9.2.0
+ruff==0.17.6
+fastapi==0.165.1
+alembic==1.20.1

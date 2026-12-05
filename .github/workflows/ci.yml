@@ -18,19 +18,25 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install banking-app dev dependencies
-        run: pip install -r banking-app/requirements-dev.txt
+      - name: Install dev dependencies
+        run: |
+          pip install -r banking-app/requirements-dev.txt
+          pip install -r traffic-generator/requirements-dev.txt
 
       - name: Run Ruff format and lint checks
         run: |
           ruff format --config banking-app/pyproject.toml --check banking-app/app banking-app/tests scripts/smoke_test.py
           ruff check --config banking-app/pyproject.toml banking-app/app banking-app/tests scripts/smoke_test.py
+          ruff format --config traffic-generator/pyproject.toml --check traffic-generator/generator traffic-generator/tests
+          ruff check --config traffic-generator/pyproject.toml traffic-generator/generator traffic-generator/tests
 
-      - name: Validate Docker Compose configuration and build image
+      - name: Validate Docker Compose configuration and build images
         run: |
           cp .env.example .env
           docker compose config -q
+          docker compose --profile traffic config -q
           docker compose build api
+          docker compose --profile traffic build traffic-generator
 
   test-postgres:
     runs-on: ubuntu-latest
@@ -62,8 +68,10 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install banking-app dev dependencies
-        run: pip install -r banking-app/requirements-dev.txt
+      - name: Install dev dependencies
+        run: |
+          pip install -r banking-app/requirements-dev.txt
+          pip install -r traffic-generator/requirements-dev.txt
 
       - name: Verify Alembic migrations and deterministic seeding on PostgreSQL
         working-directory: banking-app
@@ -74,4 +82,8 @@ jobs:
 
       - name: Run full pytest suite against PostgreSQL 16
         working-directory: banking-app
+        run: pytest -v
+
+      - name: Run Phase 2 traffic-generator reconciliation tests against PostgreSQL 16
+        working-directory: traffic-generator
         run: pytest -v
