@@ -19,7 +19,11 @@ class ReconciliationReport:
     client_network_errors: int
     db_completed_writes: int
     db_failed_writes: int
-    ledger_balanced: bool
+    ambiguous_committed_writes: int = 0
+    ambiguous_failed_writes: int = 0
+    ambiguous_unreached_writes: int = 0
+    ledger_balanced: bool = True
+    ambiguous_details: list[str] = field(default_factory=list)
     mismatches: list[str] = field(default_factory=list)
 
     @property
@@ -89,6 +93,34 @@ def reconcile_with_session(session: Session, stats: GeneratorStats) -> Reconcili
         else:
             db_failed_count += 1
 
+    ambiguous_committed = 0
+    ambiguous_failed = 0
+    ambiguous_unreached = 0
+    ambiguous_details: list[str] = []
+
+    for rec in client_net_err:
+        db_row = db_rows.get(rec.correlation_id)
+        if db_row is None:
+            ambiguous_unreached += 1
+            err = rec.error_code or "NETWORK_ERROR"
+            ambiguous_details.append(f"{rec.correlation_id}: {err} -> unreached (no DB row)")
+            continue
+        tx_id, status, _, _, _ = db_row
+        if status == "COMPLETED":
+            ambiguous_committed += 1
+            db_completed_count += 1
+            ambiguous_details.append(
+                f"{rec.correlation_id}: {rec.error_code or 'NETWORK_ERROR'} -> committed ({tx_id})"
+            )
+        elif status == "FAILED":
+            ambiguous_failed += 1
+            db_failed_count += 1
+            ambiguous_details.append(
+                f"{rec.correlation_id}: {rec.error_code or 'NETWORK_ERROR'} -> failed ({tx_id})"
+            )
+        else:
+            mismatches.append(f"{rec.correlation_id}: unexpected DB status {status} on timeout")
+
     # Verify global ledger reconciliation: SUM(CREDIT) - SUM(DEBIT) == SUM(accounts.balance)
     acct_sum = Decimal(
         str(session.execute(text("SELECT COALESCE(SUM(balance), 0) FROM accounts")).scalar_one())
@@ -126,7 +158,11 @@ def reconcile_with_session(session: Session, stats: GeneratorStats) -> Reconcili
         client_network_errors=len(client_net_err),
         db_completed_writes=db_completed_count,
         db_failed_writes=db_failed_count,
+        ambiguous_committed_writes=ambiguous_committed,
+        ambiguous_failed_writes=ambiguous_failed,
+        ambiguous_unreached_writes=ambiguous_unreached,
         ledger_balanced=ledger_balanced,
+        ambiguous_details=ambiguous_details,
         mismatches=mismatches,
     )
 

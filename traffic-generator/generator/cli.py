@@ -22,6 +22,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Synthetic banking traffic generator.")
     parser.add_argument("--base-url", default=cfg.target_base_url)
     parser.add_argument("--rate", type=float, default=cfg.request_rate_per_sec)
+    parser.add_argument("--concurrency", type=int, default=cfg.concurrency)
     parser.add_argument("--max-requests", type=int, default=cfg.max_requests)
     parser.add_argument("--duration", type=float, default=cfg.duration_seconds)
     parser.add_argument("--seed", type=int, default=cfg.random_seed)
@@ -39,6 +40,7 @@ def main() -> None:
         target_base_url=args.base_url,
         branches=tuple(args.branches),
         request_rate_per_sec=args.rate,
+        concurrency=args.concurrency,
         max_requests=args.max_requests,
         duration_seconds=args.duration,
         random_seed=args.seed,
@@ -58,9 +60,14 @@ def main() -> None:
     signal.signal(signal.SIGINT, _handle_signal)
     signal.signal(signal.SIGTERM, _handle_signal)
 
+    limits = httpx.Limits(
+        max_connections=max(20, runtime_cfg.concurrency * 2),
+        max_keepalive_connections=max(10, runtime_cfg.concurrency),
+    )
     with httpx.Client(
         base_url=runtime_cfg.target_base_url.rstrip("/"),
         timeout=runtime_cfg.request_timeout_seconds,
+        limits=limits,
     ) as client:
         stats = run_traffic(client, runtime_cfg, stop_event=stop_event)
 
@@ -76,6 +83,10 @@ def main() -> None:
                     "db_completed_writes": report.db_completed_writes,
                     "client_rejected_writes": report.client_rejected_writes,
                     "db_failed_writes": report.db_failed_writes,
+                    "client_network_errors": report.client_network_errors,
+                    "ambiguous_committed_writes": report.ambiguous_committed_writes,
+                    "ambiguous_failed_writes": report.ambiguous_failed_writes,
+                    "ambiguous_unreached_writes": report.ambiguous_unreached_writes,
                     "ledger_balanced": report.ledger_balanced,
                     "mismatches": report.mismatches,
                 },

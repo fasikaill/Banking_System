@@ -1,0 +1,13 @@
+# Compose overlay for Phase 4 GNS3 network integration.
+# Usage: docker compose -f docker-compose.yml -f docker-compose.gns3.yml up -d
+
+services:
+  blackbox-exporter:
+    cap_add:
+      - NET_RAW
+
+  prometheus:
+    volumes:
+      - ./monitoring/prometheus/prometheus.gns3.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/prometheus/alert-rules.yml:/etc/prometheus/alert-rules.yml:ro
+      - prometheus_data:/prometheus

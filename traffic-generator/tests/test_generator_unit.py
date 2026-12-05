@@ -48,6 +48,29 @@ def test_deterministic_mode_produces_identical_sequence() -> None:
     assert len(seq1) == 25
 
 
+def test_concurrent_traffic_generation_completes_all_requests() -> None:
+    cfg = GeneratorConfig(
+        target_base_url="http://mock",
+        request_rate_per_sec=0.0,
+        concurrency=4,
+        max_requests=40,
+        random_seed=999,
+        deterministic=True,
+        bootstrap_accounts_per_branch=2,
+    )
+    pool = {
+        "BR-01": ["a1", "a2"],
+        "BR-02": ["b1", "b2"],
+        "BR-03": ["c1", "c2"],
+    }
+    with httpx.Client(transport=_mock_transport(), base_url="http://mock") as client:
+        stats = run_traffic(client, cfg, account_pool=pool, run_id="concrun")
+
+    assert stats.total_attempts == 40
+    corr_ids = {r.correlation_id for r in stats.records}
+    assert len(corr_ids) == 40
+
+
 def test_generator_metrics_avoid_high_cardinality_labels() -> None:
     forbidden = {"account_id", "transaction_id", "correlation_id", "customer_id"}
     assert forbidden.isdisjoint(set(TRAFFIC_GENERATOR_REQUESTS_TOTAL._labelnames))

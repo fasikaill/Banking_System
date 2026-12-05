@@ -164,7 +164,7 @@ pytest
 
 ## Phases 4–7 Artifacts & Documentation
 
-- **Phase 4 (GNS3 Network Templates):** [docs/ip-addressing-plan.md](docs/ip-addressing-plan.md), [docs/network-integration.md](docs/network-integration.md), [network/gns3/README.md](network/gns3/README.md), `network/router-configs/`, `network/client-configs/`, `network/scripts/inject_wan_fault.sh`. *(Requires GNS3 on the lab workstation for live topology verification.)*
+- **Phase 4 (GNS3 Network Templates):** [docs/ip-addressing-plan.md](docs/ip-addressing-plan.md), [docs/network-integration.md](docs/network-integration.md), [network/gns3/README.md](network/gns3/README.md), importable [banking-observability-lab.gns3](network/gns3/banking-observability-lab.gns3), `docker-compose.gns3.yml`, `monitoring/prometheus/prometheus.gns3.yml`, `network/router-configs/`, `network/client-configs/`, `network/scripts/inject_wan_fault.sh`. *(Requires GNS3 on the lab workstation for live topology verification.)*
 - **Phase 5 (Dashboards & Alerting):** Four Grafana dashboards in `monitoring/grafana/dashboards/` and six alert rules in `monitoring/prometheus/alert-rules.yml`.
 - **Phase 6 (Failure Injection Harness):** `scripts/run_failure_experiments.py` and [docs/test-results/phase6-experiment-report.md](docs/test-results/phase6-experiment-report.md) *(live measurements pending Docker + GNS3 lab run)*.
 - **Phase 7 (Hardening & Demo):** [docs/security-review.md](docs/security-review.md), [docs/runbooks/incident-triage.md](docs/runbooks/incident-triage.md), [docs/demo-guide.md](docs/demo-guide.md), and ADRs under `docs/decisions/`.
@@ -174,9 +174,9 @@ pytest
 Run the configurable traffic generator on demand (requires `api` and `postgres` running):
 
 ```bash
-# Run deterministic batch of 100 requests and reconcile with PostgreSQL
+# Run deterministic concurrent batch of 120 requests and reconcile with PostgreSQL
 docker compose --profile traffic run --rm traffic-generator \
-  python -m generator.cli --base-url http://api:8000 --rate 5 --max-requests 100 --seed 20261205 \
+  python -m generator.cli --base-url http://api:8000 --rate 50 --concurrency 4 --max-requests 120 --seed 20261205 \
   --reconcile-db-url "postgresql+psycopg://<user>:<password>@postgres:5432/<db>"
 
 # Or run continuously with Prometheus client metrics exposed on 127.0.0.1:9105/metrics
