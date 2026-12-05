@@ -105,7 +105,8 @@ jobs:
         run: |
           docker compose exec -T api alembic upgrade head
           docker compose exec -T api python -m app.db.seed --count 500 --seed 20261205
-          docker compose --profile traffic run --rm --no-deps traffic-generator python -m generator.cli --base-url http://api:8000 --rate 50 --concurrency 4 --max-requests 120 --seed 20261205 --reconcile-db-url "postgresql+psycopg://banking_app:replace_with_strong_lab_password@postgres:5432/banking_lab"
+          docker compose --profile traffic run --rm --no-deps traffic-generator python -m generator.cli --base-url http://api:8000 --rate 50 --concurrency 4 --max-requests 120 --seed 20261205
+          docker compose exec -T api python -c "from decimal import Decimal; from sqlalchemy import text; from app.db.session import SessionLocal; s = SessionLocal(); accts = Decimal(s.execute(text('SELECT SUM(balance) FROM accounts')).scalar_one()); cr = Decimal(s.execute(text(\"SELECT SUM(amount) FROM ledger_entries WHERE entry_direction='CREDIT'\")).scalar_one()); db = Decimal(s.execute(text(\"SELECT SUM(amount) FROM ledger_entries WHERE entry_direction='DEBIT'\")).scalar_one()); txs = s.execute(text('SELECT COUNT(*) FROM transactions')).scalar_one(); assert cr - db == accts, f'{cr}-{db}!={accts}'; assert txs >= 580, f'expected >=580 txs, got {txs}'; print(f'OK: PostgreSQL reconciled: txs={txs}, net_balance={accts}')"
 
       - name: Verify Prometheus targets, Loki log ingestion, and Grafana datasources
         run: |
