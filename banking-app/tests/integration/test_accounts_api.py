@@ -65,22 +65,26 @@ def test_seed_creates_500_synthetic_accounts_and_is_safe_to_rerun(db_session: Se
     total_accounts = db_session.scalar(select(func.count()).select_from(Account))
     assert total_accounts == 500
 
-    # Verify ledger reconciliation invariant across all seeded accounts
+    # Verify ledger reconciliation invariant across ALL 500 seeded accounts
     accounts = db_session.scalars(select(Account)).all()
-    for acct in accounts[:25]:
-        credits = db_session.scalar(
-            select(func.coalesce(func.sum(LedgerEntry.amount), 0)).where(
-                LedgerEntry.account_id == acct.id,
-                LedgerEntry.entry_direction == "CREDIT",
-            )
-        )
-        debits = db_session.scalar(
-            select(func.coalesce(func.sum(LedgerEntry.amount), 0)).where(
-                LedgerEntry.account_id == acct.id,
-                LedgerEntry.entry_direction == "DEBIT",
-            )
-        )
-        assert Decimal(credits) - Decimal(debits) == acct.balance
+    branch_counts = {"BR-01": 0, "BR-02": 0, "BR-03": 0}
+    ledger_rows = db_session.execute(
+        select(
+            LedgerEntry.account_id,
+            LedgerEntry.entry_direction,
+            func.coalesce(func.sum(LedgerEntry.amount), 0),
+        ).group_by(LedgerEntry.account_id, LedgerEntry.entry_direction)
+    ).all()
+    net_by_account: dict = {}
+    for acct_id, direction, total in ledger_rows:
+        delta = Decimal(total) if direction == "CREDIT" else -Decimal(total)
+        net_by_account[acct_id] = net_by_account.get(acct_id, Decimal("0.00")) + delta
+
+    for acct in accounts:
+        branch_counts[acct.branch_id] += 1
+        assert net_by_account.get(acct.id, Decimal("0.00")) == acct.balance
+
+    assert all(count >= 166 for count in branch_counts.values())
 
     # Rerunning seed must not create duplicates or fail
     created_second = seed_synthetic_accounts(db_session, count=500, random_seed=20261205)

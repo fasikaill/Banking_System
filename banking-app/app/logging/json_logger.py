@@ -104,7 +104,7 @@ def configure_logging(*, service_name: str, environment: str, log_level: str) ->
     handler = logging.StreamHandler(sys.stdout)
     handler.setFormatter(formatter)
     handler.addFilter(context_filter)
-    setattr(handler, "_is_app_json_handler", True)
+    handler._is_app_json_handler = True  # type: ignore[attr-defined]
 
     root_logger = logging.getLogger()
     root_logger.handlers = [

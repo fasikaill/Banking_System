@@ -9,7 +9,11 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.models.account import Account
+from app.models.idempotency_record import IdempotencyRecord
 from app.models.ledger_entry import LedgerEntry
+from app.models.transaction import Transaction
+from app.schemas.transaction import WithdrawalRequest
+from app.services import transaction_service
 
 
 def _create_account(client: TestClient, name: str, branch: str, initial: str) -> str:
@@ -52,6 +56,150 @@ def test_idempotency_prevents_double_deposit_and_detects_payload_conflict(
     )
     assert conflict.status_code == 409
     assert conflict.json()["error_code"] == "IDEMPOTENCY_KEY_CONFLICT"
+
+
+def test_concurrent_identical_deposits_with_same_idempotency_key(
+    client: TestClient, db_session: Session
+) -> None:
+    acct_id = _create_account(client, "Conc Idemp Dep", "BR-01", "100.00")
+    key = f"conc-dep-{uuid.uuid4()}"
+    payload = {"account_id": acct_id, "amount": "40.00", "branch_id": "BR-01", "channel": "API"}
+
+    def _send(_idx: int):
+        return client.post(
+            "/api/v1/transactions/deposit",
+            json=payload,
+            headers={"Idempotency-Key": key},
+        )
+
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        responses = list(pool.map(_send, range(6)))
+
+    assert all(r.status_code == 201 for r in responses)
+    tx_ids = {r.json()["transaction_id"] for r in responses}
+    assert len(tx_ids) == 1
+    assert client.get(f"/api/v1/accounts/{acct_id}/balance").json()["balance"] == "140.00"
+
+    idemp_count = db_session.scalar(
+        select(func.count())
+        .select_from(IdempotencyRecord)
+        .where(IdempotencyRecord.idempotency_key == key)
+    )
+    assert idemp_count == 1
+
+
+def test_concurrent_failed_withdrawals_with_same_idempotency_key(
+    client: TestClient, db_session: Session
+) -> None:
+    """Regression test: concurrent INSUFFICIENT_FUNDS retries must not 500 or double-record."""
+    acct_id = _create_account(client, "Conc Fail Wdr", "BR-02", "50.00")
+    key = f"conc-fail-wdr-{uuid.uuid4()}"
+    payload = {"account_id": acct_id, "amount": "200.00", "branch_id": "BR-02", "channel": "ATM"}
+
+    def _send(_idx: int):
+        return client.post(
+            "/api/v1/transactions/withdrawal",
+            json=payload,
+            headers={"Idempotency-Key": key},
+        )
+
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        responses = list(pool.map(_send, range(6)))
+
+    assert all(r.status_code == 409 for r in responses)
+    assert all(r.json()["error_code"] == "INSUFFICIENT_FUNDS" for r in responses)
+    assert client.get(f"/api/v1/accounts/{acct_id}/balance").json()["balance"] == "50.00"
+
+    failed_tx_count = db_session.scalar(
+        select(func.count()).select_from(Transaction).where(Transaction.idempotency_key == key)
+    )
+    assert failed_tx_count == 1
+    idemp_count = db_session.scalar(
+        select(func.count())
+        .select_from(IdempotencyRecord)
+        .where(IdempotencyRecord.idempotency_key == key)
+    )
+    assert idemp_count == 1
+
+
+def test_concurrent_failed_transfers_with_same_idempotency_key(
+    client: TestClient, db_session: Session
+) -> None:
+    """Regression test: concurrent failed transfers with identical key stay clean and atomic."""
+    src_id = _create_account(client, "Conc Fail Src", "BR-01", "25.00")
+    dst_id = _create_account(client, "Conc Fail Dst", "BR-03", "100.00")
+    key = f"conc-fail-xfer-{uuid.uuid4()}"
+    payload = {
+        "source_account_id": src_id,
+        "destination_account_id": dst_id,
+        "amount": "150.00",
+        "branch_id": "BR-01",
+        "channel": "BRANCH",
+    }
+
+    def _send(_idx: int):
+        return client.post(
+            "/api/v1/transactions/transfer",
+            json=payload,
+            headers={"Idempotency-Key": key},
+        )
+
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        responses = list(pool.map(_send, range(6)))
+
+    assert all(r.status_code == 409 for r in responses)
+    assert all(r.json()["error_code"] == "INSUFFICIENT_FUNDS" for r in responses)
+    assert client.get(f"/api/v1/accounts/{src_id}/balance").json()["balance"] == "25.00"
+    assert client.get(f"/api/v1/accounts/{dst_id}/balance").json()["balance"] == "100.00"
+
+    failed_tx_count = db_session.scalar(
+        select(func.count()).select_from(Transaction).where(Transaction.idempotency_key == key)
+    )
+    assert failed_tx_count == 1
+
+
+def test_record_failed_transaction_recovers_from_integrity_race(
+    client: TestClient, db_session: Session, monkeypatch
+) -> None:
+    """Force the post-lock IntegrityError race in _record_failed_transaction."""
+    acct_id = _create_account(client, "Race Wdr", "BR-01", "10.00")
+    key = f"race-wdr-{uuid.uuid4()}"
+    payload = {"account_id": acct_id, "amount": "50.00", "branch_id": "BR-01", "channel": "API"}
+
+    first = client.post(
+        "/api/v1/transactions/withdrawal",
+        json=payload,
+        headers={"Idempotency-Key": key},
+    )
+    assert first.status_code == 409
+
+    # Simulate a concurrent worker that bypassed initial _check_replay before first committed.
+    calls = {"count": 0}
+    real_check_replay = transaction_service._check_replay
+
+    def _racy_check_replay(db, *, idempotency_key, operation, request_hash):
+        calls["count"] += 1
+        if calls["count"] <= 2:
+            return None
+        return real_check_replay(
+            db, idempotency_key=idempotency_key, operation=operation, request_hash=request_hash
+        )
+
+    monkeypatch.setattr(transaction_service, "_check_replay", _racy_check_replay)
+
+    result = transaction_service.withdraw(
+        db_session,
+        WithdrawalRequest(
+            account_id=uuid.UUID(acct_id),
+            amount="50.00",
+            branch_id="BR-01",
+            channel="API",
+        ),
+        idempotency_key=key,
+    )
+    assert result.status_code == 409
+    assert result.replayed is True
+    assert result.body["error_code"] == "INSUFFICIENT_FUNDS"
 
 
 def test_concurrent_withdrawals_never_overdraw(client: TestClient) -> None:

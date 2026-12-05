@@ -41,6 +41,9 @@ banking-observability-prototype/
 ├── README.md
 ├── .gitignore
 ├── .env.example
+├── .github/
+│   └── workflows/
+│       └── ci.yml
 ├── docker-compose.yml
 ├── docker-compose.override.yml.example
 ├── Makefile

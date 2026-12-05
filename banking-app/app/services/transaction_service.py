@@ -144,50 +144,62 @@ def _record_failed_transaction(
     idempotency_key: str | None,
     request_hash: str,
     error: BankingError,
-) -> None:
-    """Persist a FAILED transaction audit row (no ledger entries) after rollback."""
+) -> IdempotentResult | None:
+    """Persist a FAILED transaction audit row (no ledger entries) after rollback.
+
+    If a concurrent request with the same idempotency_key already committed,
+    returns its IdempotentResult replay (or raises IdempotencyConflictError).
+    """
     now = datetime.now(timezone.utc)
-    tx = Transaction(
-        id=uuid.uuid4(),
-        transaction_type=transaction_type,
-        status="FAILED",
-        amount=amount,
-        currency=currency,
-        source_account_id=source_account_id,
-        destination_account_id=destination_account_id,
-        branch_id=branch_id,
-        channel=channel,
-        idempotency_key=idempotency_key,
-        correlation_id=correlation_id,
-        failure_code=error.error_code,
-        failure_message=error.message[:255],
-        created_at=now,
-        completed_at=now,
-    )
-    db.add(tx)
-    db.flush()
-    if idempotency_key:
-        error_payload = {
-            "error_code": error.error_code,
-            "message": error.message,
-            "correlation_id": correlation_id,
-        }
-        db.add(
-            IdempotencyRecord(
-                id=uuid.uuid4(),
-                idempotency_key=idempotency_key,
-                operation=transaction_type,
-                request_hash=request_hash,
-                response_status=error.status_code,
-                response_body=error_payload,
-                transaction_id=tx.id,
-                created_at=now,
-            )
-        )
     try:
+        tx = Transaction(
+            id=uuid.uuid4(),
+            transaction_type=transaction_type,
+            status="FAILED",
+            amount=amount,
+            currency=currency,
+            source_account_id=source_account_id,
+            destination_account_id=destination_account_id,
+            branch_id=branch_id,
+            channel=channel,
+            idempotency_key=idempotency_key,
+            correlation_id=correlation_id,
+            failure_code=error.error_code,
+            failure_message=error.message[:255],
+            created_at=now,
+            completed_at=now,
+        )
+        db.add(tx)
+        db.flush()
+        if idempotency_key:
+            error_payload = {
+                "error_code": error.error_code,
+                "message": error.message,
+                "correlation_id": correlation_id,
+            }
+            db.add(
+                IdempotencyRecord(
+                    id=uuid.uuid4(),
+                    idempotency_key=idempotency_key,
+                    operation=transaction_type,
+                    request_hash=request_hash,
+                    response_status=error.status_code,
+                    response_body=error_payload,
+                    transaction_id=tx.id,
+                    created_at=now,
+                )
+            )
         db.commit()
     except IntegrityError:
         db.rollback()
+        if idempotency_key:
+            return _check_replay(
+                db,
+                idempotency_key=idempotency_key,
+                operation=transaction_type,
+                request_hash=request_hash,
+            )
+    return None
 
 
 def _check_replay(
@@ -235,6 +247,12 @@ def deposit(
     amount = payload.amount.quantize(Decimal("0.01"))
     try:
         locked = _lock_accounts(db, [payload.account_id])
+        replay = _check_replay(
+            db, idempotency_key=idempotency_key, operation="DEPOSIT", request_hash=request_hash
+        )
+        if replay is not None:
+            db.rollback()
+            return replay
         account = _validate_account_for_tx(
             locked.get(payload.account_id), payload.currency, "Destination"
         )
@@ -338,6 +356,12 @@ def withdraw(
     amount = payload.amount.quantize(Decimal("0.01"))
     try:
         locked = _lock_accounts(db, [payload.account_id])
+        replay = _check_replay(
+            db, idempotency_key=idempotency_key, operation="WITHDRAWAL", request_hash=request_hash
+        )
+        if replay is not None:
+            db.rollback()
+            return replay
         account = _validate_account_for_tx(
             locked.get(payload.account_id), payload.currency, "Source"
         )
@@ -402,7 +426,7 @@ def withdraw(
     except BankingError as exc:
         db.rollback()
         if isinstance(exc, (InsufficientFundsError, AccountInactiveError)):
-            _record_failed_transaction(
+            replay = _record_failed_transaction(
                 db,
                 transaction_type="WITHDRAWAL",
                 amount=amount,
@@ -416,6 +440,8 @@ def withdraw(
                 request_hash=request_hash,
                 error=exc,
             )
+            if replay is not None:
+                return replay
         _finalize_tx_telemetry(
             branch_id=payload.branch_id,
             channel=payload.channel,
@@ -458,6 +484,12 @@ def transfer(
     amount = payload.amount.quantize(Decimal("0.01"))
     try:
         locked = _lock_accounts(db, [payload.source_account_id, payload.destination_account_id])
+        replay = _check_replay(
+            db, idempotency_key=idempotency_key, operation="TRANSFER", request_hash=request_hash
+        )
+        if replay is not None:
+            db.rollback()
+            return replay
         source = _validate_account_for_tx(
             locked.get(payload.source_account_id), payload.currency, "Source"
         )
@@ -537,7 +569,7 @@ def transfer(
     except BankingError as exc:
         db.rollback()
         if isinstance(exc, (InsufficientFundsError, AccountInactiveError)):
-            _record_failed_transaction(
+            replay = _record_failed_transaction(
                 db,
                 transaction_type="TRANSFER",
                 amount=amount,
@@ -551,6 +583,8 @@ def transfer(
                 request_hash=request_hash,
                 error=exc,
             )
+            if replay is not None:
+                return replay
         _finalize_tx_telemetry(
             branch_id=payload.branch_id,
             channel=payload.channel,
