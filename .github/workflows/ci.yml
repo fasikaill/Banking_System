@@ -109,7 +109,9 @@ jobs:
       - name: Verify Prometheus targets, Loki log ingestion, and Grafana datasources
         run: |
           python3 - <<'PY'
+          import base64
           import json
+          import subprocess
           import time
           import urllib.parse
           import urllib.request
@@ -120,50 +122,71 @@ jobs:
           with urllib.request.urlopen("http://127.0.0.1:8000/metrics", timeout=5) as r:
               metrics_text = r.read().decode()
               assert "banking_transactions_total" in metrics_text
+          print("OK: API /health/ready and /metrics verified")
 
-          # 2. Prometheus targets UP (poll briefly for initial scrape)
+          # 2. Prometheus targets UP
+          required = {
+              "prometheus",
+              "banking-api",
+              "postgres-exporter",
+              "blackbox-exporter",
+              "blackbox-http-api",
+              "blackbox-tcp-api",
+              "snmp-exporter",
+          }
           deadline = time.time() + 45
           up_jobs = set()
+          last_targets = []
           while time.time() < deadline:
               with urllib.request.urlopen("http://127.0.0.1:9090/api/v1/targets", timeout=5) as r:
                   data = json.loads(r.read().decode())
               active = data["data"]["activeTargets"]
+              last_targets = [(t["labels"]["job"], t["health"], t.get("lastError", "")) for t in active]
               up_jobs = {t["labels"]["job"] for t in active if t["health"] == "up"}
-              required = {"prometheus", "banking-api", "postgres-exporter", "blackbox-exporter", "blackbox-http-api", "blackbox-tcp-api", "snmp-exporter"}
               if required.issubset(up_jobs):
                   break
               time.sleep(3)
-          assert required.issubset(up_jobs), f"Missing UP targets: {required - up_jobs}; up={up_jobs}"
+          print("Prometheus targets:", last_targets)
+          assert required.issubset(up_jobs), f"Missing UP targets: {required - up_jobs}; all={last_targets}"
 
-          # 3. Loki received structured logs from Alloy
+          # 3. Loki received structured logs from Alloy (use query_range for log streams)
           query = urllib.parse.quote('{service="banking-observability-api"}')
           loki_found = False
+          last_loki = None
           deadline = time.time() + 45
           while time.time() < deadline:
-              out = json.loads(
-                  __import__("subprocess").check_output(
-                      ["docker", "compose", "exec", "-T", "loki", "wget", "-qO-", f"http://127.0.0.1:3100/loki/api/v1/query?query={query}&limit=10"]
-                  ).decode()
-              )
-              if out.get("data", {}).get("result"):
+              end_ns = int(time.time() * 1e9)
+              start_ns = end_ns - int(600 * 1e9)
+              url = f"http://127.0.0.1:3100/loki/api/v1/query_range?query={query}&start={start_ns}&end={end_ns}&limit=10"
+              raw = subprocess.check_output(
+                  ["docker", "compose", "exec", "-T", "loki", "wget", "-qO-", url]
+              ).decode()
+              last_loki = json.loads(raw)
+              if last_loki.get("data", {}).get("result"):
                   loki_found = True
                   break
               time.sleep(3)
-          assert loki_found, "No logs found in Loki from Alloy"
+          assert loki_found, f"No logs found in Loki from Alloy: {last_loki}"
+          print("OK: Loki log stream verified from Alloy")
 
           # 4. Grafana health and provisioned datasources
           with urllib.request.urlopen("http://127.0.0.1:3000/api/health", timeout=5) as r:
               assert r.status == 200
           req = urllib.request.Request("http://127.0.0.1:3000/api/datasources")
-          import base64
           auth = base64.b64encode(b"admin:replace_with_strong_grafana_password").decode()
           req.add_header("Authorization", f"Basic {auth}")
           with urllib.request.urlopen(req, timeout=5) as r:
               ds = json.loads(r.read().decode())
               names = {d["name"] for d in ds}
               assert {"Prometheus", "Loki"}.issubset(names), f"Unexpected datasources: {names}"
-          print("Phase 3 observability stack verified cleanly!")
+          print("OK: Grafana datasources verified:", names)
           PY
+
+      - name: Dump Compose status and logs on failure
+        if: failure()
+        run: |
+          docker compose ps
+          docker compose logs --tail=40
 
       - name: Tear down Compose stack on failure or completion
         if: always()
