@@ -25,8 +25,8 @@ jobs:
 
       - name: Run Ruff format and lint checks
         run: |
-          ruff format --config banking-app/pyproject.toml --check banking-app/app banking-app/tests scripts/smoke_test.py
-          ruff check --config banking-app/pyproject.toml banking-app/app banking-app/tests scripts/smoke_test.py
+          ruff format --config banking-app/pyproject.toml --check banking-app/app banking-app/tests scripts/smoke_test.py scripts/run_failure_experiments.py
+          ruff check --config banking-app/pyproject.toml banking-app/app banking-app/tests scripts/smoke_test.py scripts/run_failure_experiments.py
           ruff format --config traffic-generator/pyproject.toml --check traffic-generator/generator traffic-generator/tests
           ruff check --config traffic-generator/pyproject.toml traffic-generator/generator traffic-generator/tests
 
@@ -169,17 +169,57 @@ jobs:
           assert loki_found, f"No logs found in Loki from Alloy: {last_loki}"
           print("OK: Loki log stream verified from Alloy")
 
-          # 4. Grafana health and provisioned datasources
+          # 4. Prometheus alert rules loaded
+          with urllib.request.urlopen("http://127.0.0.1:9090/api/v1/rules", timeout=5) as r:
+              rules_data = json.loads(r.read().decode())
+          loaded_alerts = {
+              rule["name"]
+              for grp in rules_data.get("data", {}).get("groups", [])
+              for rule in grp.get("rules", [])
+              if rule.get("type") == "alerting"
+          }
+          expected_alerts = {
+              "BranchUnreachable",
+              "HighBranchLatency",
+              "SustainedPacketLoss",
+              "BankingAPIUnavailableOrHighErrorRate",
+              "PostgreSQLUnavailable",
+              "HighTransactionFailureRate",
+          }
+          assert expected_alerts.issubset(loaded_alerts), f"Missing alerts: {expected_alerts - loaded_alerts}"
+          print("OK: Prometheus alert rules verified:", sorted(loaded_alerts))
+
+          # 5. Grafana health, provisioned datasources, and 4 dashboards
           with urllib.request.urlopen("http://127.0.0.1:3000/api/health", timeout=5) as r:
               assert r.status == 200
-          req = urllib.request.Request("http://127.0.0.1:3000/api/datasources")
           auth = base64.b64encode(b"admin:replace_with_strong_grafana_password").decode()
+
+          req = urllib.request.Request("http://127.0.0.1:3000/api/datasources")
           req.add_header("Authorization", f"Basic {auth}")
           with urllib.request.urlopen(req, timeout=5) as r:
               ds = json.loads(r.read().decode())
               names = {d["name"] for d in ds}
               assert {"Prometheus", "Loki"}.issubset(names), f"Unexpected datasources: {names}"
           print("OK: Grafana datasources verified:", names)
+
+          dash_req = urllib.request.Request("http://127.0.0.1:3000/api/search?type=dash-db")
+          dash_req.add_header("Authorization", f"Basic {auth}")
+          expected_dashboards = {
+              "banking-network",
+              "banking-api-db",
+              "banking-transactions",
+              "banking-incident-correlation",
+          }
+          dash_uids = set()
+          deadline = time.time() + 30
+          while time.time() < deadline:
+              with urllib.request.urlopen(dash_req, timeout=5) as r:
+                  dash_uids = {d["uid"] for d in json.loads(r.read().decode())}
+              if expected_dashboards.issubset(dash_uids):
+                  break
+              time.sleep(3)
+          assert expected_dashboards.issubset(dash_uids), f"Missing dashboards: {expected_dashboards - dash_uids}"
+          print("OK: Grafana dashboards verified:", sorted(dash_uids))
           PY
 
       - name: Dump Compose status and logs on failure

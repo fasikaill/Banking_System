@@ -1,0 +1,48 @@
+# Example Prometheus scrape targets to merge into monitoring/prometheus/prometheus.yml
+# during Phase 4 once GNS3 routers and branch clients are reachable via 10.250.0.2.
+
+scrape_configs:
+  - job_name: blackbox-icmp-branches
+    metrics_path: /probe
+    params:
+      module: [icmp_lab]
+    static_configs:
+      - targets: ["10.255.0.11"]
+        labels: { branch_id: "BR-01", router: "BR-1" }
+      - targets: ["10.255.0.12"]
+        labels: { branch_id: "BR-02", router: "BR-2" }
+      - targets: ["10.255.0.13"]
+        labels: { branch_id: "BR-03", router: "BR-3" }
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: blackbox-exporter:9115
+
+  - job_name: snmp-gns3-routers
+    metrics_path: /snmp
+    params:
+      auth: [lab_v2c]
+      module: [system_and_if]
+    static_configs:
+      - targets: ["10.255.0.1"]
+        labels: { router: "DC-R1", role: "dc" }
+      - targets: ["10.255.0.2"]
+        labels: { router: "WAN-R1", role: "wan" }
+      - targets: ["10.255.0.3"]
+        labels: { router: "HO-R1", branch_id: "HO-01" }
+      - targets: ["10.255.0.11"]
+        labels: { router: "BR-1", branch_id: "BR-01" }
+      - targets: ["10.255.0.12"]
+        labels: { router: "BR-2", branch_id: "BR-02" }
+      - targets: ["10.255.0.13"]
+        labels: { router: "BR-3", branch_id: "BR-03" }
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: snmp-exporter:9116

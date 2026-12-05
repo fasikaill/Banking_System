@@ -1,0 +1,55 @@
+{
+  "uid": "banking-incident-correlation",
+  "title": "04 - Incident Correlation (Network + Transactions + Logs)",
+  "tags": ["banking-lab", "correlation", "loki", "phase5"],
+  "timezone": "utc",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "10s",
+  "time": { "from": "now-30m", "to": "now" },
+  "templating": {
+    "list": [
+      {
+        "name": "branch_id",
+        "type": "custom",
+        "label": "Branch ID",
+        "query": "BR-01,BR-02,BR-03",
+        "current": { "text": "BR-01", "value": "BR-01" }
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Selected Branch Network Reachability & RTT ($branch_id)",
+      "gridPos": { "h": 7, "w": 12, "x": 0, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "expr": "probe_success{branch_id=\"$branch_id\"}", "legendFormat": "ICMP Up" },
+        { "expr": "probe_duration_seconds{branch_id=\"$branch_id\"}", "legendFormat": "RTT (s)" }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Client vs API Transaction Outcomes ($branch_id)",
+      "gridPos": { "h": 7, "w": 12, "x": 12, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "expr": "sum by (outcome) (rate(traffic_generator_requests_total{branch_id=\"$branch_id\"}[1m]))", "legendFormat": "Client {{outcome}}" },
+        { "expr": "sum by (outcome) (rate(banking_transactions_total{branch_id=\"$branch_id\"}[1m]))", "legendFormat": "API {{outcome}}" }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "logs",
+      "title": "Correlated Structured JSON Logs for $branch_id (Loki)",
+      "gridPos": { "h": 11, "w": 24, "x": 0, "y": 7 },
+      "datasource": { "type": "loki", "uid": "loki" },
+      "targets": [
+        { "expr": "{service=\"banking-observability-api\", branch_id=\"$branch_id\"} | json" }
+      ]
+    }
+  ]
+}

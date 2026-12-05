@@ -1,1 +1,81 @@
-groups: []
+groups:
+  - name: banking_observability_alerts
+    interval: 15s
+    rules:
+      - alert: BranchUnreachable
+        expr: probe_success{job="blackbox-icmp-branches"} == 0
+        for: 30s
+        labels:
+          severity: critical
+          domain: network
+        annotations:
+          summary: "Branch {{ $labels.branch_id }} unreachable via ICMP probe"
+          description: "Blackbox ICMP probe to {{ $labels.instance }} ({{ $labels.branch_id }}) failed for 30s."
+          runbook: "docs/runbooks/incident-triage.md#branch-unreachable"
+
+      - alert: HighBranchLatency
+        expr: probe_duration_seconds{job="blackbox-icmp-branches"} > 0.25
+        for: 45s
+        labels:
+          severity: warning
+          domain: network
+        annotations:
+          summary: "High RTT latency to branch {{ $labels.branch_id }}"
+          description: "ICMP RTT for {{ $labels.branch_id }} exceeded 250ms (current: {{ $value }}s)."
+          runbook: "docs/runbooks/incident-triage.md#high-branch-latency"
+
+      - alert: SustainedPacketLoss
+        expr: (1 - avg_over_time(probe_success{job="blackbox-icmp-branches"}[2m])) > 0.10
+        for: 45s
+        labels:
+          severity: warning
+          domain: network
+        annotations:
+          summary: "Sustained packet loss on branch {{ $labels.branch_id }}"
+          description: "Inferred probe packet loss over 2m exceeded 10% for {{ $labels.branch_id }}."
+          runbook: "docs/runbooks/incident-triage.md#sustained-packet-loss"
+
+      - alert: BankingAPIUnavailableOrHighErrorRate
+        expr: >
+          up{job="banking-api"} == 0
+          or
+          (
+            sum(rate(http_requests_total{status_class="5xx"}[1m]))
+            /
+            clamp_min(sum(rate(http_requests_total[1m])), 0.001)
+          ) > 0.05
+        for: 30s
+        labels:
+          severity: critical
+          domain: application
+        annotations:
+          summary: "Banking API unavailable or high HTTP 5xx error rate"
+          description: "The FastAPI banking service is down or returning >5% 5xx responses."
+          runbook: "docs/runbooks/incident-triage.md#api-unavailable"
+
+      - alert: PostgreSQLUnavailable
+        expr: pg_up == 0 or up{job="postgres-exporter"} == 0
+        for: 30s
+        labels:
+          severity: critical
+          domain: database
+        annotations:
+          summary: "PostgreSQL database unavailable"
+          description: "PostgreSQL exporter reports pg_up == 0 or exporter scrape failed."
+          runbook: "docs/runbooks/incident-triage.md#postgres-unavailable"
+
+      - alert: HighTransactionFailureRate
+        expr: >
+          (
+            sum by (branch_id) (rate(banking_transactions_total{outcome="FAILED"}[2m]))
+            /
+            clamp_min(sum by (branch_id) (rate(banking_transactions_total[2m])), 0.001)
+          ) > 0.30
+        for: 1m
+        labels:
+          severity: warning
+          domain: business
+        annotations:
+          summary: "High banking transaction failure rate for {{ $labels.branch_id }}"
+          description: "More than 30% of banking transactions in {{ $labels.branch_id }} failed over 2m."
+          runbook: "docs/runbooks/incident-triage.md#high-tx-failure-rate"

@@ -2,7 +2,7 @@
 
 > **Educational Simulation Only:** This repository implements an isolated synthetic banking API and database prototype for academic/internship research (Addis Ababa University — Computer Engineering Stream). It uses **synthetic data only** and **must never** connect to Commercial Bank of Ethiopia (CBE) production systems, real customer records, or confidential internal networks.
 
-**Current milestone:** Phases 0–3 (Banking MVP, Traffic Generator, and Docker Observability Stack) implemented.  
+**Current milestone:** Phases 0–3 & 5 verified in Docker/PostgreSQL CI; Phase 4 GNS3 configs, Phase 6 fault-injection harness, and Phase 7 hardening/runbooks/demo docs authored (pending live GNS3 + Docker Desktop lab execution on host).  
 **Source of truth:** [Master_Plan.md](Master_Plan.md)
 
 ---
@@ -162,9 +162,12 @@ pytest
 - **No authentication/authorization:** Intentional for Phase 1 local lab focus. Bind `API_BIND_HOST=127.0.0.1` for local development or restrict to a dedicated GNS3 host-only adapter with host firewall rules in Phase 4.
 - **Not for real money:** All currencies (`ETB` default) and accounts are simulated.
 
-## Next Phase (Phase 3)
+## Phases 4–7 Artifacts & Documentation
 
-Deploy the centralized Docker Compose observability stack (Prometheus, Grafana, Loki, Grafana Alloy, PostgreSQL Exporter, SNMP Exporter, and Blackbox Exporter) and verify metrics scraping and log ingestion.
+- **Phase 4 (GNS3 Network Templates):** [docs/ip-addressing-plan.md](docs/ip-addressing-plan.md), [docs/network-integration.md](docs/network-integration.md), [network/gns3/README.md](network/gns3/README.md), `network/router-configs/`, `network/client-configs/`, `network/scripts/inject_wan_fault.sh`. *(Requires GNS3 on the lab workstation for live topology verification.)*
+- **Phase 5 (Dashboards & Alerting):** Four Grafana dashboards in `monitoring/grafana/dashboards/` and six alert rules in `monitoring/prometheus/alert-rules.yml`.
+- **Phase 6 (Failure Injection Harness):** `scripts/run_failure_experiments.py` and [docs/test-results/phase6-experiment-report.md](docs/test-results/phase6-experiment-report.md) *(live measurements pending Docker + GNS3 lab run)*.
+- **Phase 7 (Hardening & Demo):** [docs/security-review.md](docs/security-review.md), [docs/runbooks/incident-triage.md](docs/runbooks/incident-triage.md), [docs/demo-guide.md](docs/demo-guide.md), and ADRs under `docs/decisions/`.
 
 ## Phase 2 — Synthetic Traffic Generator
 

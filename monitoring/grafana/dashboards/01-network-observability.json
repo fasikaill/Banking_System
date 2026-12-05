@@ -1,0 +1,71 @@
+{
+  "uid": "banking-network",
+  "title": "01 - Network Observability (GNS3 & Probes)",
+  "tags": ["banking-lab", "network", "phase5"],
+  "timezone": "utc",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "15s",
+  "time": { "from": "now-30m", "to": "now" },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "API Reachability (Blackbox HTTP)",
+      "description": "1 = /health/ready returning HTTP 200; 0 = unreachable",
+      "gridPos": { "h": 6, "w": 8, "x": 0, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "expr": "probe_success{job=\"blackbox-http-api\"}", "legendFormat": "API HTTP" }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Branch ICMP Reachability (Phase 4 GNS3)",
+      "description": "1 = reachable, 0 = unreachable per branch_id",
+      "gridPos": { "h": 6, "w": 16, "x": 8, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "expr": "probe_success{job=\"blackbox-icmp-branches\"}", "legendFormat": "{{branch_id}}" }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Branch ICMP Round-Trip Time (s)",
+      "description": "Probe duration in seconds per branch",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 6 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "s" } },
+      "targets": [
+        { "expr": "probe_duration_seconds{job=~\"blackbox-icmp-branches|blackbox-http-api\"}", "legendFormat": "{{job}} {{branch_id}}" }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Inferred Branch Packet Loss Ratio (2m window)",
+      "description": "1 - avg_over_time(probe_success[2m])",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 6 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "percentunit", "min": 0, "max": 1 } },
+      "targets": [
+        { "expr": "1 - avg_over_time(probe_success{job=\"blackbox-icmp-branches\"}[2m])", "legendFormat": "{{branch_id}}" }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Router Interface Traffic (Octets/s via SNMP)",
+      "description": "ifInOctets and ifOutOctets rates from GNS3 routers",
+      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 14 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "Bps" } },
+      "targets": [
+        { "expr": "rate(ifInOctets[1m])", "legendFormat": "IN {{router}} {{ifDescr}}" },
+        { "expr": "rate(ifOutOctets[1m])", "legendFormat": "OUT {{router}} {{ifDescr}}" }
+      ]
+    }
+  ]
+}
