@@ -1,0 +1,11 @@
+# Example Docker Compose override for local development or GNS3 lab adjustments.
+# Copy to docker-compose.override.yml (which is ignored by git) if needed.
+# Do NOT expose PostgreSQL to 0.0.0.0 on untrusted networks.
+
+services:
+  api:
+    # Example: mount app source for live code edits during local development
+    # volumes:
+    #   - ./banking-app/app:/app/app:ro
+    environment:
+      LOG_LEVEL: DEBUG

@@ -1,0 +1,156 @@
+# Banking System and Network Observability Prototype
+
+> **Educational Simulation Only:** This repository implements an isolated synthetic banking API and database prototype for academic/internship research (Addis Ababa University — Computer Engineering Stream). It uses **synthetic data only** and **must never** connect to Commercial Bank of Ethiopia (CBE) production systems, real customer records, or confidential internal networks.
+
+**Current milestone:** Phase 0 (Repository & Environment Discovery) and Phase 1 (Dockerized FastAPI + PostgreSQL Banking MVP).  
+**Source of truth:** [Master_Plan.md](Master_Plan.md)
+
+---
+
+## Implemented in Phase 1
+
+- **FastAPI application (`banking-app/app/`):**
+  - Versioned endpoints under `/api/v1`:
+    - `POST /api/v1/accounts` — Create synthetic customer and account (with optional opening deposit)
+    - `GET /api/v1/accounts/{account_id}` — Retrieve safe synthetic account metadata
+    - `GET /api/v1/accounts/{account_id}/balance` — Retrieve current account balance
+    - `POST /api/v1/transactions/deposit` — Credit account atomically
+    - `POST /api/v1/transactions/withdrawal` — Debit account atomically (rejects insufficient funds)
+    - `POST /api/v1/transactions/transfer` — Atomic debit/credit across two accounts with deterministic row-lock ordering
+    - `GET /api/v1/transactions/{transaction_id}` — Retrieve transaction and ledger entries
+  - Observability endpoints:
+    - `GET /health/live` — Process liveness
+    - `GET /health/ready` — Database connectivity readiness (`200` / `503`)
+    - `GET /metrics` — Low-cardinality Prometheus metrics (`http_requests_total`, `http_request_duration_seconds`, `http_requests_in_flight`, `banking_transactions_total`, `banking_transaction_duration_seconds`)
+- **Financial correctness & safety:**
+  - Exact `Decimal` (Python) and `NUMERIC(18, 2)` (PostgreSQL) monetary handling; JSON floats and >2 decimal places are rejected.
+  - Balanced `ledger_entries` (`SUM(CREDIT) - SUM(DEBIT) == accounts.balance`) committed in the same database transaction as balance updates.
+  - Deterministic ascending UUID row locking (`SELECT ... ORDER BY id ASC FOR UPDATE`) to prevent transfer deadlocks.
+  - Write idempotency via `Idempotency-Key` header (or `idempotency_key` body field) backed by `idempotency_records`.
+- **Database & seeding:**
+  - SQLAlchemy 2.x models and Alembic initial migration (`0001_initial_schema`).
+  - Deterministic, safe-to-rerun seed script (`python -m app.db.seed`) creating **500** synthetic accounts across `BR-01`, `BR-02`, and `BR-03`.
+- **Structured JSON logging:**
+  - Single-line JSON logs with `X-Correlation-ID` propagation and strict field allowlisting (no secrets, passwords, or database URLs).
+
+## Repository Layout
+
+```text
+banking-observability-prototype/
+├── Master_Plan.md
+├── README.md
+├── .gitignore
+├── .env.example
+├── docker-compose.yml
+├── docker-compose.override.yml.example
+├── Makefile
+├── docs/
+│   ├── architecture.md
+│   ├── api-contract.md
+│   ├── database-design.md
+│   ├── network-integration.md
+│   └── decisions/
+│       ├── ADR-001-phase1-stack-and-versions.md
+│       └── ADR-002-money-locking-and-idempotency.md
+├── banking-app/
+│   ├── Dockerfile
+│   ├── .dockerignore
+│   ├── requirements.txt
+│   ├── requirements-dev.txt
+│   ├── pyproject.toml
+│   ├── alembic.ini
+│   ├── alembic/
+│   ├── app/
+│   └── tests/
+└── scripts/
+    └── smoke_test.py
+```
+
+## Docker Services & Ports
+
+| Service | Image / Build | Network | Host Port Exposure |
+|---|---|---|---|
+| `postgres` | `postgres:16.6-alpine` | `internal_net` only | None (private to Docker internal network) |
+| `api` | `./banking-app` (`python:3.12.8-slim-bookworm`) | `internal_net`, `api_net` | `${API_BIND_HOST:-127.0.0.1}:${API_PORT:-8000}:8000` |
+
+Persistent volume: `banking_pgdata` (`/var/lib/postgresql/data`).
+
+## Quickstart (Docker Compose)
+
+1. **Create `.env` from `.env.example`:**
+   ```bash
+   cp .env.example .env
+   ```
+   Edit `.env` and set a strong lab `POSTGRES_PASSWORD` (and keep `DATABASE_URL` consistent with it).
+
+2. **Validate Compose configuration:**
+   ```bash
+   docker compose config
+   ```
+
+3. **Build and start the stack:**
+   ```bash
+   docker compose up --build -d
+   docker compose ps
+   ```
+
+4. **Apply database migrations:**
+   ```bash
+   docker compose exec api alembic upgrade head
+   ```
+
+5. **Seed 500 synthetic accounts (safe to rerun):**
+   ```bash
+   docker compose exec api python -m app.db.seed
+   ```
+
+6. **Run automated tests inside the container (against SQLite fallback or PostgreSQL):**
+   ```bash
+   docker compose run --rm api pytest
+   ```
+   To run the test suite specifically against a dedicated test PostgreSQL database, pass `TEST_DATABASE_URL`:
+   ```bash
+   docker compose run --rm -e TEST_DATABASE_URL="postgresql+psycopg://<user>:<password>@postgres:5432/<test_db>" api pytest
+   ```
+
+7. **Run the API smoke test from host:**
+   ```bash
+   python scripts/smoke_test.py --base-url http://127.0.0.1:8000
+   ```
+
+8. **View structured JSON logs:**
+   ```bash
+   docker compose logs -f api postgres
+   ```
+
+9. **Stop services (preserves PostgreSQL data volume):**
+   ```bash
+   docker compose down
+   ```
+
+10. **Stop services and DELETE local database volume (destructive — erases all local DB data):**
+    ```bash
+    docker compose down -v
+    ```
+
+## Running Tests Locally Without Docker
+
+```bash
+cd banking-app
+python -m venv .venv
+# Windows PowerShell: .\.venv\Scripts\Activate.ps1
+pip install -r requirements-dev.txt
+ruff check app tests
+pytest
+```
+
+> **Note:** When `TEST_DATABASE_URL` is not set, `pytest` uses an isolated temporary SQLite database and runs the Alembic migration (`upgrade head`) against it. PostgreSQL-specific `SELECT ... FOR UPDATE` row locking and container startup health checks must be verified in Docker Compose.
+
+## Security Limitations (Phase 1 MVP)
+
+- **No authentication/authorization:** Intentional for Phase 1 local lab focus. Bind `API_BIND_HOST=127.0.0.1` for local development or restrict to a dedicated GNS3 host-only adapter with host firewall rules in Phase 4.
+- **Not for real money:** All currencies (`ETB` default) and accounts are simulated.
+
+## Next Phase (Phase 2)
+
+Build the separate `traffic-generator` service to send configurable, deterministic synthetic workloads (`BR-01`, `BR-02`, `BR-03` across `BRANCH`, `ATM`, `POS`) and reconcile client-observed outcomes against database transaction counts and `/metrics`.
