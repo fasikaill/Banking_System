@@ -25,6 +25,7 @@ async def lifespan(_app: FastAPI):
         service_name=settings.app_name,
         environment=settings.app_env,
         log_level=settings.log_level,
+        log_file_path=settings.log_file_path,
     )
     if os.getenv("SKIP_DB_STARTUP_WAIT", "").lower() != "true":
         wait_for_database()
@@ -38,6 +39,7 @@ def create_app() -> FastAPI:
         service_name=settings.app_name,
         environment=settings.app_env,
         log_level=settings.log_level,
+        log_file_path=settings.log_file_path,
     )
 
     app = FastAPI(

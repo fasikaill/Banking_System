@@ -87,3 +87,84 @@ jobs:
       - name: Run Phase 2 traffic-generator reconciliation tests against PostgreSQL 16
         working-directory: traffic-generator
         run: pytest -v
+
+  phase3-observability-smoke:
+    runs-on: ubuntu-latest
+    needs: [lint-and-compose]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Start full Compose stack (app, Postgres, observability)
+        run: |
+          cp .env.example .env
+          docker compose up --build -d --wait
+
+      - name: Wait for services and apply migrations + seed
+        run: |
+          docker compose exec -T api alembic upgrade head
+          docker compose exec -T api python -m app.db.seed --count 500 --seed 20261205
+          docker compose --profile traffic run --rm traffic-generator python -m generator.cli --base-url http://api:8000 --rate 0 --max-requests 20 --seed 20261205
+
+      - name: Verify Prometheus targets, Loki log ingestion, and Grafana datasources
+        run: |
+          python3 - <<'PY'
+          import json
+          import time
+          import urllib.parse
+          import urllib.request
+
+          # 1. API readiness and metrics
+          with urllib.request.urlopen("http://127.0.0.1:8000/health/ready", timeout=5) as r:
+              assert r.status == 200
+          with urllib.request.urlopen("http://127.0.0.1:8000/metrics", timeout=5) as r:
+              metrics_text = r.read().decode()
+              assert "banking_transactions_total" in metrics_text
+
+          # 2. Prometheus targets UP (poll briefly for initial scrape)
+          deadline = time.time() + 45
+          up_jobs = set()
+          while time.time() < deadline:
+              with urllib.request.urlopen("http://127.0.0.1:9090/api/v1/targets", timeout=5) as r:
+                  data = json.loads(r.read().decode())
+              active = data["data"]["activeTargets"]
+              up_jobs = {t["labels"]["job"] for t in active if t["health"] == "up"}
+              required = {"prometheus", "banking-api", "postgres-exporter", "blackbox-exporter", "blackbox-http-api", "blackbox-tcp-api", "snmp-exporter"}
+              if required.issubset(up_jobs):
+                  break
+              time.sleep(3)
+          assert required.issubset(up_jobs), f"Missing UP targets: {required - up_jobs}; up={up_jobs}"
+
+          # 3. Loki received structured logs from Alloy
+          query = urllib.parse.quote('{service="banking-observability-api"}')
+          loki_found = False
+          deadline = time.time() + 45
+          while time.time() < deadline:
+              out = json.loads(
+                  __import__("subprocess").check_output(
+                      ["docker", "compose", "exec", "-T", "loki", "wget", "-qO-", f"http://127.0.0.1:3100/loki/api/v1/query?query={query}&limit=10"]
+                  ).decode()
+              )
+              if out.get("data", {}).get("result"):
+                  loki_found = True
+                  break
+              time.sleep(3)
+          assert loki_found, "No logs found in Loki from Alloy"
+
+          # 4. Grafana health and provisioned datasources
+          with urllib.request.urlopen("http://127.0.0.1:3000/api/health", timeout=5) as r:
+              assert r.status == 200
+          req = urllib.request.Request("http://127.0.0.1:3000/api/datasources")
+          import base64
+          auth = base64.b64encode(b"admin:replace_with_strong_grafana_password").decode()
+          req.add_header("Authorization", f"Basic {auth}")
+          with urllib.request.urlopen(req, timeout=5) as r:
+              ds = json.loads(r.read().decode())
+              names = {d["name"] for d in ds}
+              assert {"Prometheus", "Loki"}.issubset(names), f"Unexpected datasources: {names}"
+          print("Phase 3 observability stack verified cleanly!")
+          PY
+
+      - name: Tear down Compose stack on failure or completion
+        if: always()
+        run: docker compose down -v

@@ -11,7 +11,9 @@ COPY requirements.txt requirements-dev.txt ./
 RUN pip install --upgrade pip==26.3 \
     && pip install -r requirements-dev.txt
 
-RUN useradd --create-home --uid 10001 --shell /usr/sbin/nologin appuser
+RUN useradd --create-home --uid 10001 --shell /usr/sbin/nologin appuser \
+    && mkdir -p /var/log/banking \
+    && chown -R appuser:appuser /var/log/banking
 
 COPY --chown=appuser:appuser alembic.ini ./
 COPY --chown=appuser:appuser alembic ./alembic

@@ -4,6 +4,8 @@ import json
 import logging
 import sys
 from datetime import datetime, timezone
+from logging.handlers import RotatingFileHandler
+from pathlib import Path
 from typing import Any
 
 from app.logging.context import get_correlation_id, get_log_context
@@ -94,8 +96,14 @@ class JsonLogFormatter(logging.Formatter):
         return json.dumps(payload, separators=(",", ":"), ensure_ascii=True)
 
 
-def configure_logging(*, service_name: str, environment: str, log_level: str) -> None:
-    """Configure root and application loggers to emit structured JSON to stdout."""
+def configure_logging(
+    *,
+    service_name: str,
+    environment: str,
+    log_level: str,
+    log_file_path: str | None = None,
+) -> None:
+    """Configure root and app loggers to emit structured JSON to stdout and optional file."""
     if logging.getLogRecordFactory() is not _context_record_factory:
         logging.setLogRecordFactory(_context_record_factory)
 
@@ -106,11 +114,27 @@ def configure_logging(*, service_name: str, environment: str, log_level: str) ->
     handler.addFilter(context_filter)
     handler._is_app_json_handler = True  # type: ignore[attr-defined]
 
+    handlers: list[logging.Handler] = [handler]
+    if log_file_path:
+        path = Path(log_file_path)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        file_handler = RotatingFileHandler(
+            path,
+            maxBytes=10 * 1024 * 1024,
+            backupCount=3,
+            encoding="utf-8",
+        )
+        file_handler.setFormatter(formatter)
+        file_handler.addFilter(context_filter)
+        file_handler._is_app_json_handler = True  # type: ignore[attr-defined]
+        handlers.append(file_handler)
+
     root_logger = logging.getLogger()
     root_logger.handlers = [
         h for h in root_logger.handlers if not getattr(h, "_is_app_json_handler", False)
     ]
-    root_logger.addHandler(handler)
+    for h in handlers:
+        root_logger.addHandler(h)
     root_logger.setLevel(getattr(logging, log_level.upper(), logging.INFO))
 
     for noisy_logger in ("uvicorn.access",):

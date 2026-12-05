@@ -18,6 +18,7 @@ class Settings(BaseSettings):
     app_name: str = Field(default="banking-observability-api", alias="APP_NAME")
     app_env: str = Field(default="lab", alias="APP_ENV")
     log_level: str = Field(default="INFO", alias="LOG_LEVEL")
+    log_file_path: str | None = Field(default=None, alias="LOG_FILE_PATH")
     default_currency: str = Field(default="ETB", alias="DEFAULT_CURRENCY")
 
     database_url: str = Field(

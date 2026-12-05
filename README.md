@@ -2,7 +2,7 @@
 
 > **Educational Simulation Only:** This repository implements an isolated synthetic banking API and database prototype for academic/internship research (Addis Ababa University — Computer Engineering Stream). It uses **synthetic data only** and **must never** connect to Commercial Bank of Ethiopia (CBE) production systems, real customer records, or confidential internal networks.
 
-**Current milestone:** Phase 0, Phase 1 (Dockerized FastAPI + PostgreSQL Banking MVP), and Phase 2 (Synthetic Traffic Generator & Reconciliation) implemented and verified.  
+**Current milestone:** Phases 0–3 (Banking MVP, Traffic Generator, and Docker Observability Stack) implemented.  
 **Source of truth:** [Master_Plan.md](Master_Plan.md)
 
 ---
@@ -75,8 +75,16 @@ banking-observability-prototype/
 |---|---|---|---|
 | `postgres` | `postgres:16.6-alpine` | `internal_net` only | None (private to Docker internal network) |
 | `api` | `./banking-app` (`python:3.12.8-slim-bookworm`) | `internal_net`, `api_net` | `${API_BIND_HOST:-127.0.0.1}:${API_PORT:-8000}:8000` |
+| `prometheus` | `prom/prometheus:v2.55.1` | `monitoring_net`, `api_net` | `127.0.0.1:${PROMETHEUS_PORT:-9090}:9090` |
+| `grafana` | `grafana/grafana-oss:11.3.1` | `monitoring_net` | `127.0.0.1:${GRAFANA_PORT:-3000}:3000` |
+| `loki` | `grafana/loki:3.3.1` | `monitoring_net` | None (internal only) |
+| `alloy` | `grafana/alloy:v1.5.1` | `monitoring_net` | None (internal only; `:ro` log mount) |
+| `postgres-exporter` | `prometheuscommunity/postgres-exporter:v0.16.0` | `internal_net`, `monitoring_net` | None (internal only) |
+| `blackbox-exporter` | `prom/blackbox-exporter:v0.25.0` | `monitoring_net`, `api_net` | None (internal only) |
+| `snmp-exporter` | `prom/snmp-exporter:v0.26.0` | `monitoring_net` | None (internal only) |
+| `traffic-generator` (`traffic` profile) | `./traffic-generator` (`python:3.12.8-slim-bookworm`) | `api_net` | `127.0.0.1:${TG_METRICS_PORT:-9105}:9105` |
 
-Persistent volume: `banking_pgdata` (`/var/lib/postgresql/data`).
+Persistent volumes: `banking_pgdata`, `banking_api_logs`, `banking_prometheus_data`, `banking_loki_data`, `banking_grafana_data`, `banking_alloy_data`.
 
 ## Quickstart (Docker Compose)
 
