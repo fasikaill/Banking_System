@@ -1,0 +1,44 @@
+{
+  "_comment": "Single source of truth for the GNS3 bank lab. Consumed by network/tests/check_configs.py and network/gns3/build_topology.py. Addresses are unchanged from docs/ip-addressing-plan.md.",
+  "version": 1,
+  "images": {
+    "router": "bank-lab/frr-snmp:1.0",
+    "client": "bank-lab/branch-client:1.0"
+  },
+  "cloud": {
+    "name": "Docker-Host-Cloud",
+    "host_ip": "10.250.0.1/24",
+    "xy": [375, -75]
+  },
+  "routers": {
+    "DC-R1":  {"loopback": "10.255.0.1/32",  "xy": [150, -75],
+               "interfaces": {"eth0": {"ip": "10.250.0.2/24", "passive": true,  "peer": "cloud"},
+                              "eth1": {"ip": "10.251.0.1/30", "passive": false, "peer": "WAN-R1:eth0"}}},
+    "WAN-R1": {"loopback": "10.255.0.2/32",  "xy": [-75, -75],
+               "interfaces": {"eth0": {"ip": "10.251.0.2/30", "passive": false, "peer": "DC-R1:eth1"},
+                              "eth1": {"ip": "10.251.0.6/30", "passive": false, "peer": "HO-R1:eth0"},
+                              "eth2": {"ip": "10.251.1.1/30", "passive": false, "peer": "BR-1:eth0"},
+                              "eth3": {"ip": "10.251.1.5/30", "passive": false, "peer": "BR-2:eth0"},
+                              "eth4": {"ip": "10.251.1.9/30", "passive": false, "peer": "BR-3:eth0"}}},
+    "HO-R1":  {"loopback": "10.255.0.3/32",  "xy": [-75, -225],
+               "interfaces": {"eth0": {"ip": "10.251.0.5/30", "passive": false, "peer": "WAN-R1:eth1"},
+                              "eth1": {"ip": "10.252.10.1/24", "passive": true,  "peer": null}}},
+    "BR-1":   {"loopback": "10.255.0.11/32", "xy": [-300, -150], "branch_id": "BR-01",
+               "interfaces": {"eth0": {"ip": "10.251.1.2/30", "passive": false, "peer": "WAN-R1:eth2"},
+                              "eth1": {"ip": "10.252.1.1/24", "passive": true,  "peer": "BR1-Client:eth0"}}},
+    "BR-2":   {"loopback": "10.255.0.12/32", "xy": [-300, 0],    "branch_id": "BR-02",
+               "interfaces": {"eth0": {"ip": "10.251.1.6/30", "passive": false, "peer": "WAN-R1:eth3"},
+                              "eth1": {"ip": "10.252.2.1/24", "passive": true,  "peer": "BR2-Client:eth0"}}},
+    "BR-3":   {"loopback": "10.255.0.13/32", "xy": [-300, 150],  "branch_id": "BR-03",
+               "interfaces": {"eth0": {"ip": "10.251.1.10/30", "passive": false, "peer": "WAN-R1:eth4"},
+                              "eth1": {"ip": "10.252.3.1/24", "passive": true,  "peer": "BR3-Client:eth0"}}}
+  },
+  "clients": {
+    "BR1-Client": {"ip": "10.252.1.10/24", "gateway": "10.252.1.1", "branch_id": "BR-01", "router": "BR-1", "xy": [-525, -150]},
+    "BR2-Client": {"ip": "10.252.2.10/24", "gateway": "10.252.2.1", "branch_id": "BR-02", "router": "BR-2", "xy": [-525, 0]},
+    "BR3-Client": {"ip": "10.252.3.10/24", "gateway": "10.252.3.1", "branch_id": "BR-03", "router": "BR-3", "xy": [-525, 150]}
+  },
+  "ospf": {"area": "0.0.0.0", "hello_interval": 2, "dead_interval": 6, "network_type": "point-to-point"},
+  "snmp": {"community": "lab_snmp_readonly", "allowed_source": "10.250.0.0/24"},
+  "wan_link_delay_ms": {"_comment": "ASSUMPTION - not defined in the original plan. Applied only with build_topology.py --apply-wan-profile.", "BR-1": 10, "BR-2": 25, "BR-3": 40}
+}
