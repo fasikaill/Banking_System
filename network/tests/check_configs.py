@@ -164,6 +164,34 @@ def main() -> int:
     for ip in all_ips:
         check(ip in plan, f"docs/ip-addressing-plan.md mentions {ip}")
 
+    # GNS3 builder plan: every interface wired exactly once, adapter counts match.
+    import importlib.util
+    from types import SimpleNamespace
+    spec = importlib.util.spec_from_file_location("build_topology", ROOT / "network/gns3/build_topology.py")
+    bt = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(bt)
+    nodes, links = bt.plan(SimpleNamespace(api_url="http://10.250.0.1:8000", autostart_clients=False, apply_wan_profile=True))
+    used: dict[tuple[str, int], int] = {}
+    for l in links:
+        for e in (l["a"], l["b"]):
+            used[(e[0], e[1])] = used.get((e[0], e[1]), 0) + 1
+    check(all(v == 1 for v in used.values()), "builder: no adapter is used by more than one link")
+    for n in nodes:
+        if n["kind"] == "cloud":
+            check(used.get((n["name"], 0)) == 1, f"builder: cloud node has its single link")
+            continue
+        if n["kind"] == "router":
+            ifs = routers[n["name"]]["interfaces"]
+            want = {int(k.removeprefix("eth")) for k, v in ifs.items() if v["peer"]}   # wired interfaces
+            total = len(ifs)                                                           # adapters incl. unwired LANs
+        else:
+            want, total = {0}, 1
+        got = {a for (nm, a) in used if nm == n["name"]}
+        check(want == got and n["adapters"] == total,
+              f"builder: {n['name']} wired adapters {sorted(got)} == topology {sorted(want)} ({total} adapters created)")
+    delays = {l["b"][0] if l["a"][0] == "WAN-R1" else l["a"][0]: l["delay_ms"] for l in links if "WAN-R1" in (l["a"][0], l["b"][0]) and l["delay_ms"]}
+    check(delays == {k: v for k, v in TOPO["wan_link_delay_ms"].items() if k.startswith("BR-")}, "builder: WAN delay profile applied to the three branch links only")
+
     failed = [m for ok, m in results if not ok]
     for ok, m in results:
         print(("PASS " if ok else "FAIL ") + m)
