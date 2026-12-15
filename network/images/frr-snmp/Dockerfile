@@ -6,14 +6,15 @@
 #   docker build -f network/images/frr-snmp/Dockerfile -t bank-lab/frr-snmp:1.0 .
 #
 # NOT built or run by the repository authoring agent (no Docker available there).
-FROM frrouting/frr:v9.1.0
+FROM quay.io/frrouting/frr:9.1.0
 
 RUN apk add --no-cache net-snmp net-snmp-tools iproute2 iputils tcpdump curl
 
 COPY network/router-configs /opt/lab/router-configs
 COPY network/images/frr-snmp/entrypoint.sh /opt/lab/entrypoint.sh
-RUN chmod +x /opt/lab/entrypoint.sh
+RUN find /opt/lab -type f -exec sed -i 's/\r$//' {} + && chmod +x /opt/lab/entrypoint.sh
 
-# GNS3 overrides the entrypoint/command with the node's start_command; this CMD
-# is only used for a plain `docker run` smoke test.
+# Reset the base image ENTRYPOINT (/sbin/tini --) so GNS3's start_command does
+# not invoke tini twice; CMD keeps tini for standalone `docker run` tests.
+ENTRYPOINT []
 CMD ["/sbin/tini", "--", "/opt/lab/entrypoint.sh"]

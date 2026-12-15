@@ -22,7 +22,8 @@ COPY traffic-generator/generator ./generator
 
 COPY network/client-configs/run_branch_client.sh /opt/lab/run_branch_client.sh
 COPY network/images/branch-client/entrypoint.sh /opt/lab/entrypoint.sh
-RUN chmod +x /opt/lab/run_branch_client.sh /opt/lab/entrypoint.sh
+RUN sed -i 's/\r$//' /opt/lab/run_branch_client.sh /opt/lab/entrypoint.sh \
+    && chmod +x /opt/lab/run_branch_client.sh /opt/lab/entrypoint.sh
 
 EXPOSE 9105
 CMD ["/sbin/tini", "--", "/opt/lab/entrypoint.sh"]
