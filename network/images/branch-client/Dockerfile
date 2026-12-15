@@ -7,10 +7,11 @@
 # NOT built or run by the repository authoring agent (no Docker available there).
 FROM python:3.12.8-slim-bookworm
 
-ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 PYTHONPATH=/app
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends iproute2 iputils-ping curl procps tcpdump \
+    && apt-get install -y --no-install-recommends iproute2 iputils-ping curl procps tcpdump tini \
+    && ln -sf /usr/bin/tini /sbin/tini \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
@@ -24,4 +25,4 @@ COPY network/images/branch-client/entrypoint.sh /opt/lab/entrypoint.sh
 RUN chmod +x /opt/lab/run_branch_client.sh /opt/lab/entrypoint.sh
 
 EXPOSE 9105
-CMD ["/opt/lab/entrypoint.sh"]
+CMD ["/sbin/tini", "--", "/opt/lab/entrypoint.sh"]
