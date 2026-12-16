@@ -60,13 +60,14 @@ short on RAM, stop the traffic generator first and give the GNS3 VM only what it
    ```
    (`<GNS3_VM_IP>` is shown on the VM console. Default VM credentials and the SSH port can differ between
    GNS3 versions; check the VM console banner.)
-4. **Create the topology.** From the repository on Windows, with GNS3 Desktop running:
-   ```powershell
-   python network\gns3\build_topology.py --docker-compute vm --cloud-compute local `
-       --cloud-interface "VirtualBox Host-Only Ethernet Adapter #2" --start
-   ```
-   - GNS3 3.x asks for a login (script default `admin`/`admin`; pass `--user/--password` if you changed it).
-     GNS3 2.2.x uses `/v2` and needs none. The script auto-detects which one answers.
+4. **Create the topology.** From the repository on Windows, with GNS3 Desktop and GNS3 VM running:
+   - **Windows VirtualBox Host-Only note (`VBoxNetAdp6.sys`):** On Windows, a VirtualBox Host-Only adapter with no VM NIC attached drops Npcap `pcap_sendpacket()` frames before they reach `tcpip.sys`. Attach `nic3` of the `GNS3 VM` to `VirtualBox Host-Only Ethernet Adapter #2` (promiscuous `allow-all`) so it appears as `eth2` in the VM, and bind the Cloud node to `vm:eth2`:
+     ```powershell
+     python network\gns3\build_topology.py --docker-compute vm --cloud-compute vm `
+         --cloud-interface eth2 --start
+     ```
+   - *(On hosts with a Microsoft KM-TEST Loopback Adapter or Linux host bridge, `--cloud-compute local --cloud-interface "<ADAPTER>"` can be used directly.)*
+   - GNS3 3.x asks for a login (script default `admin`/`admin`; pass `--user/--password` if you changed it; GNS3 2.2.x uses `/v2` and reads local server auth if enabled). The script auto-detects which one answers.
    - Add `--apply-wan-profile` for per-branch WAN delay (10/25/40 ms, **an assumption** of this repo, see section 5).
    - Add `--autostart-clients` to start traffic generation at boot; omit it to start generators by hand.
    - `python network\gns3\build_topology.py --dry-run` prints the plan without contacting GNS3.
@@ -92,49 +93,33 @@ short on RAM, stop the traffic generator first and give the GNS3 VM only what it
 
 | Direction | Mechanism |
 |---|---|
-| Branch client -> API | default gateway = branch router; OSPF carries `10.250.0.0/24` to every router; DC-R1 forwards to `10.250.0.1:8000` on the host-only adapter |
+| Branch client -> API | default gateway = branch router; OSPF carries `10.250.0.0/24` to every router; DC-R1 forwards over `vm:eth2` (`Docker-Host-Cloud`) to `10.250.0.1:8000` on `Ethernet 4` |
 | API/host -> branch networks (replies, probes) | Windows static routes to `10.251/16`, `10.252/16`, `10.255.0/24` via DC-R1 `10.250.0.2` |
-| Prometheus / Blackbox / SNMP exporter (in Docker) -> routers | container traffic leaves through the Windows host (NAT) and follows the same routes to the router loopbacks |
-
-Known risk (unverified): the routers only answer SNMP to sources in `10.250.0.0/24`. After Docker's NAT the
-exporter's source address should be the host-only adapter address `10.250.0.1`, but this depends on the
-Docker Desktop backend. Test from the host first (`snmpget -v2c -c <community> 10.255.0.11 1.3.6.1.2.1.1.3.0`)
-and, if polls time out while pings work, check the source address with a capture on DC-R1 eth0
-(`tcpdump -ni eth0 udp port 161`).
+| Prometheus / Blackbox / SNMP exporter (in Docker) -> routers | container traffic leaves through Docker Desktop NAT onto Windows `Ethernet 4` (`10.250.0.1`) and follows the same routes to the router loopbacks |
 
 ## 4. What was verified, and what was not
 
 | Claim | Status | Evidence |
 |---|---|---|
 | Router configs are internally consistent (addresses, subnets, OSPF networks, timers, SNMP, Prometheus targets, builder plan) | **Verified, automated** | `python network/tests/check_configs.py` (198 checks) |
-| Real FRR 8.4.4 + net-snmp run the real `frr.conf`/`snmpd.conf`; OSPF forms; all routes present; clients reach an HTTP stand-in on the host address; return traffic, cross-branch traffic, loopback pings and SNMP work; out-of-range SNMP sources are rejected | **Verified in a Linux namespace emulation, not GNS3** | `docs/test-results/netns-verification.md` (36/36) |
-| Silent WAN failure: ICMP loss visible immediately, OSPF route withdrawn in about 4-6 s, recovery about 12 s | **Measured in the emulation** (3 runs) | same report |
-| `build_topology.py` payloads are accepted by a real GNS3 controller (3.0.6): project, Docker-node schema, Cloud node, link with delay filter | **Verified in parts, not as one run** | each call type succeeded against `gns3-server` 3.0.6; a full run with stand-in nodes stalled on the sandbox's Dynamips switch, so a complete 10-node build was **not** completed |
-| Docker images build; routers boot in GNS3; FRR starts from `docker-start`; GNS3 consoles | **NOT verified** | no Docker/GNS3 VM available when authored |
-| Cloud-node bridging, Windows routes, Docker Desktop NAT, SNMP source address | **NOT verified** | needs the Windows lab |
-| `tc netem` delay/loss | **NOT verified** | kernel in the authoring sandbox lacks `sch_netem` |
-| API-level behaviour over the lab (real FastAPI/PostgreSQL) | **NOT verified** | the namespace test used a plain HTTP server |
+| Real FRR 8.4.4 + net-snmp run `frr.conf`/`snmpd.conf` in Linux namespaces | **Verified in Linux namespace emulation, separate from live GNS3** | `docs/test-results/netns-verification.md` (36/36) |
+| Live GNS3 2.2.63 (`bank-network-lab`) build, 6 FRR 10.3 + Net-SNMP routers, 3 branch clients, OSPF `Full` convergence, gateway/cross-branch/return-route pings | **Verified live on GNS3 Desktop + GNS3 VM 2.2.63** | `WAN-R1` 5 `Full` neighbors; `BR1..3` ping gateways, `10.250.0.2`, and cross-branch (`0%` loss); Windows pings all 6 loopbacks and 3 clients |
+| Branch clients -> live FastAPI/PostgreSQL (`10.250.0.1:8000`) & synthetic traffic burst | **Verified live across GNS3 WAN + Docker Compose** | `BR1..3` curl `/health/live` & `/health/ready`; `BR1-Client` 10-request `generator.cli` burst completed (`10/10`) |
+| Prometheus ICMP/SNMP scraping + Grafana datasources/dashboards + Loki log ingestion | **Verified live** | `blackbox-icmp-branches` (3/3 up), `snmp-gns3-routers` (6/6 routers up, 21 `ifOperStatus` series), 4 Grafana dashboards provisioned, Loki receiving `banking-observability-api` JSON logs |
+| `tc netem` / GNS3 `--apply-wan-profile` delay/loss & full Phase 6 fault experiments against live GNS3 | **NOT yet run on live GNS3** | Topology built without `--apply-wan-profile` |
 
-Run the automated parts yourself:
+Run the automated static checks yourself:
 
 ```bash
 python3 -m pip install pyyaml
 python3 network/tests/check_configs.py                      # no network needed
-sudo apt install frr snmpd snmp iproute2 nftables bc        # Linux only
-sudo network/tests/netns_verify.sh                          # about 3 minutes; writes a fresh report
 ```
 
 ## 5. Design decisions and deviations (please review)
 
-- **SNMP is in-band.** The proposal describes a separate out-of-band management network so SNMP survives
-  data-network faults. This repo's existing plan polls router loopbacks over the data network and that was
-  kept. Consequence: during a WAN fault on a branch, SNMP counters for that branch router are unavailable
-  too; ICMP and the application metrics still show the fault. Building the out-of-band network would add a
-  management subnet, one adapter per node and a second host-only adapter.
-- **OSPF timers were tuned** (point-to-point, hello 2 s, dead 6 s). The original broadcast defaults took
-  about 40 s to notice a silent link failure in the emulation (1 run). See `ospf-configuration.md`.
-- **WAN delay profile (10/25/40 ms) is an assumption.** The proposal asks for different delay/bandwidth
-  per branch but no values existed. It is off unless `--apply-wan-profile` is given. Bandwidth shaping is
-  not implemented (GNS3 link filters cover delay/loss, not rate).
-- **Branch id travels in the request body**, not in an HTTP header as the proposal text says; this is how the
-  existing generator works and was left unchanged.
+- **FRR router base image (`gns3/frr` FRR 10.3 Debian 13, pinned by digest).** The original `frrouting/frr:v9.1.0` tag was missing on Docker Hub, and `quay.io/frrouting/frr:9.1.0` (Alpine) suffered intermittent `zebra` `SIGSEGV` crashes on the GNS3 VM `7.0.0-43-generic` kernel. Pinning `network/images/frr-snmp/Dockerfile` to `gns3/frr@sha256:d2a5e77507d47981ae10a29ca2e03b05053012a0a65e72ce21b9dc3ab7eca89b` (FRR 10.3 + `frrinit.sh`) eliminated `zebra` crashes across all 6 routers.
+- **Windows Cloud node on `vm:eth2` instead of `local:Ethernet 4`.** On Windows, `VBoxNetAdp6.sys` drops Npcap-injected TX frames when no VM is plugged into the host-only adapter. Attaching `GNS3 VM` `nic3` to `VirtualBox Host-Only Ethernet Adapter #2` and placing `Docker-Host-Cloud` on `vm:eth2` preserves the `10.250.0.1/24` host-only adapter without needing an elevated `KM-TEST Loopback Adapter` install.
+- **SNMP is in-band.** The proposal describes a separate out-of-band management network so SNMP survives data-network faults. This repo's existing plan polls router loopbacks over the data network and that was kept. Consequence: during a WAN fault on a branch, SNMP counters for that branch router are unavailable too; ICMP and the application metrics still show the fault.
+- **OSPF timers were tuned** (point-to-point, hello 2 s, dead 6 s). See `ospf-configuration.md`.
+- **WAN delay profile (10/25/40 ms) is an assumption.** Off unless `--apply-wan-profile` is given. Bandwidth shaping is not implemented (GNS3 link filters cover delay/loss, not rate).
+- **Branch id travels in the request body**, not in an HTTP header as the proposal text says; this is how the existing generator works and was left unchanged.

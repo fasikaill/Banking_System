@@ -26,6 +26,7 @@ sysctl -w net.ipv4.ip_forward=1 >/dev/null 2>&1 || true
 mkdir -p /var/run /var/log
 snmpd -C -c /opt/lab/router-configs/common/snmpd.conf -Lf /var/log/snmpd.log -p /var/run/snmpd.pid
 
-/usr/lib/frr/docker-start &
+ulimit -n 65536 2>/dev/null || true
+/usr/lib/frr/frrinit.sh start
 echo "[lab] ${ROUTER_NAME}: FRR + snmpd started. Try: vtysh -c 'show ip ospf neighbor'"
 exec /bin/sh
