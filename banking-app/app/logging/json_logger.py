@@ -12,6 +12,7 @@ from app.logging.context import get_correlation_id, get_log_context
 
 _ALLOWED_EXTRA_FIELDS = (
     "branch_id",
+    "device_id",
     "channel",
     "transaction_type",
     "transaction_id",

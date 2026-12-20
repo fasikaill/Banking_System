@@ -16,6 +16,7 @@ loki.process "banking_json" {
     expressions = {
       level            = "level",
       branch_id        = "branch_id",
+      device_id        = "device_id",
       channel          = "channel",
       transaction_type = "transaction_type",
       status           = "status",

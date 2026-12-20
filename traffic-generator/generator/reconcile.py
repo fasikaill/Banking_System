@@ -40,15 +40,15 @@ def reconcile_with_session(session: Session, stats: GeneratorStats) -> Reconcili
     client_rejected = [r for r in write_records if r.outcome == "REJECTED"]
     client_net_err = [r for r in write_records if r.outcome == "NETWORK_ERROR"]
 
-    db_rows: dict[str, tuple[str, str, str, str, str]] = {}
+    db_rows: dict[str, tuple[str, str, str, str, str, str | None]] = {}
     for offset in range(0, len(corr_ids), 200):
         chunk = corr_ids[offset : offset + 200]
         placeholders = ", ".join(f":c{i}" for i in range(len(chunk)))
         params = {f"c{i}": cid for i, cid in enumerate(chunk)}
         rows = session.execute(
             text(
-                f"SELECT id, correlation_id, status, branch_id, channel, transaction_type "
-                f"FROM transactions WHERE correlation_id IN ({placeholders})"
+                f"SELECT id, correlation_id, status, branch_id, channel, transaction_type, "
+                f"device_id FROM transactions WHERE correlation_id IN ({placeholders})"
             ),
             params,
         ).all()
@@ -59,6 +59,7 @@ def reconcile_with_session(session: Session, stats: GeneratorStats) -> Reconcili
                 row.branch_id,
                 row.channel,
                 row.transaction_type,
+                row.device_id,
             )
 
     mismatches: list[str] = []
@@ -70,7 +71,7 @@ def reconcile_with_session(session: Session, stats: GeneratorStats) -> Reconcili
         if db_row is None:
             mismatches.append(f"Missing COMPLETED DB transaction for {rec.correlation_id}")
             continue
-        tx_id, status, branch_id, channel, tx_type = db_row
+        tx_id, status, branch_id, channel, tx_type, db_device_id = db_row
         if status != "COMPLETED":
             mismatches.append(f"{rec.correlation_id}: client COMPLETED vs DB {status}")
         else:
@@ -81,13 +82,17 @@ def reconcile_with_session(session: Session, stats: GeneratorStats) -> Reconcili
             )
         if (branch_id, channel, tx_type) != (rec.branch_id, rec.channel, rec.operation):
             mismatches.append(f"{rec.correlation_id}: metadata mismatch")
+        if rec.device_id and db_device_id != rec.device_id:
+            mismatches.append(
+                f"{rec.correlation_id}: device_id mismatch {rec.device_id} vs {db_device_id}"
+            )
 
     for rec in client_rejected:
         db_row = db_rows.get(rec.correlation_id)
         if db_row is None:
             mismatches.append(f"Missing FAILED DB transaction for {rec.correlation_id}")
             continue
-        _, status, _, _, _ = db_row
+        _, status, _, _, _, _ = db_row
         if status != "FAILED":
             mismatches.append(f"{rec.correlation_id}: client REJECTED vs DB {status}")
         else:
@@ -105,7 +110,7 @@ def reconcile_with_session(session: Session, stats: GeneratorStats) -> Reconcili
             err = rec.error_code or "NETWORK_ERROR"
             ambiguous_details.append(f"{rec.correlation_id}: {err} -> unreached (no DB row)")
             continue
-        tx_id, status, _, _, _ = db_row
+        tx_id, status, _, _, _, _ = db_row
         if status == "COMPLETED":
             ambiguous_committed += 1
             db_completed_count += 1

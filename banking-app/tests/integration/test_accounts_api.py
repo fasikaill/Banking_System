@@ -67,7 +67,7 @@ def test_seed_creates_500_synthetic_accounts_and_is_safe_to_rerun(db_session: Se
 
     # Verify ledger reconciliation invariant across ALL 500 seeded accounts
     accounts = db_session.scalars(select(Account)).all()
-    branch_counts = {"BR-01": 0, "BR-02": 0, "BR-03": 0}
+    branch_counts = {"BR-01": 0, "BR-02": 0, "BR-03": 0, "BR-04": 0, "BR-05": 0}
     ledger_rows = db_session.execute(
         select(
             LedgerEntry.account_id,
@@ -84,7 +84,7 @@ def test_seed_creates_500_synthetic_accounts_and_is_safe_to_rerun(db_session: Se
         branch_counts[acct.branch_id] += 1
         assert net_by_account.get(acct.id, Decimal("0.00")) == acct.balance
 
-    assert all(count >= 166 for count in branch_counts.values())
+    assert all(count == 100 for count in branch_counts.values())
 
     # Rerunning seed must not create duplicates or fail
     created_second = seed_synthetic_accounts(db_session, count=500, random_seed=20261205)

@@ -5,7 +5,7 @@ from typing import Literal
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-BranchId = Literal["BR-01", "BR-02", "BR-03", "HO-01"]
+BranchId = Literal["BR-01", "BR-02", "BR-03", "BR-04", "BR-05", "HO-01"]
 Channel = Literal["BRANCH", "ATM", "POS", "API"]
 
 

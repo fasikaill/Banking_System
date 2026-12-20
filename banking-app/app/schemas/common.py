@@ -5,7 +5,7 @@ from typing import Annotated, Literal
 
 from pydantic import AfterValidator, BeforeValidator
 
-BranchId = Literal["BR-01", "BR-02", "BR-03", "HO-01"]
+BranchId = Literal["BR-01", "BR-02", "BR-03", "BR-04", "BR-05", "HO-01"]
 Channel = Literal["BRANCH", "ATM", "POS", "API"]
 AccountStatus = Literal["ACTIVE", "FROZEN", "CLOSED"]
 TransactionType = Literal["DEPOSIT", "WITHDRAWAL", "TRANSFER"]

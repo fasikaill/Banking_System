@@ -47,6 +47,7 @@ class Transaction(Base):
         index=True,
     )
     branch_id: Mapped[str] = mapped_column(String(16), nullable=False, index=True)
+    device_id: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
     channel: Mapped[str] = mapped_column(String(16), nullable=False, index=True)
     idempotency_key: Mapped[str | None] = mapped_column(String(128), unique=True, nullable=True)
     correlation_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)

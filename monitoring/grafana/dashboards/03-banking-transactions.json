@@ -1,17 +1,17 @@
 {
   "uid": "banking-transactions",
-  "title": "03 - Banking Transactions & Branches",
-  "tags": ["banking-lab", "transactions", "phase5"],
+  "title": "03 - Banking Transactions, Branches & Devices",
+  "tags": ["banking-lab", "transactions", "devices", "5-branch"],
   "timezone": "utc",
   "schemaVersion": 39,
-  "version": 1,
+  "version": 2,
   "refresh": "15s",
   "time": { "from": "now-30m", "to": "now" },
   "panels": [
     {
       "id": 1,
       "type": "timeseries",
-      "title": "Transaction Rate by Branch & Outcome",
+      "title": "Transaction Rate by Branch & Outcome (BR-01..BR-05)",
       "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "fieldConfig": { "defaults": { "unit": "ops" } },
@@ -22,7 +22,7 @@
     {
       "id": 2,
       "type": "timeseries",
-      "title": "Transaction Rate by Type & Channel",
+      "title": "Transaction Rate by Operation & Channel",
       "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "fieldConfig": { "defaults": { "unit": "ops" } },
@@ -31,10 +31,32 @@
       ]
     },
     {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Teller Traffic Rates (15 Tellers, BR-01..BR-05)",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "ops" } },
+      "targets": [
+        { "expr": "sum by (device_id) (rate(traffic_generator_device_requests_total{channel=\"BRANCH\"}[1m]))", "legendFormat": "{{device_id}}" }
+      ]
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "ATM Traffic Rates (10 ATMs, BR-01..BR-05)",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "ops" } },
+      "targets": [
+        { "expr": "sum by (device_id) (rate(traffic_generator_device_requests_total{channel=\"ATM\"}[1m]))", "legendFormat": "{{device_id}}" }
+      ]
+    },
+    {
       "id": 3,
       "type": "timeseries",
       "title": "Transaction Success Ratio by Branch",
-      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 16 },
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "fieldConfig": { "defaults": { "unit": "percentunit", "min": 0, "max": 1 } },
       "targets": [
@@ -47,28 +69,37 @@
     {
       "id": 4,
       "type": "timeseries",
-      "title": "Transaction Processing Duration p95 by Branch",
-      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
+      "title": "Transaction Processing Duration (p50 / p95 / p99)",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 16 },
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "fieldConfig": { "defaults": { "unit": "s" } },
       "targets": [
-        {
-          "expr": "histogram_quantile(0.95, sum by (branch_id, le) (rate(banking_transaction_duration_seconds_bucket[2m])))",
-          "legendFormat": "p95 {{branch_id}}"
-        }
+        { "expr": "histogram_quantile(0.50, sum by (le) (rate(banking_transaction_duration_seconds_bucket[2m])))", "legendFormat": "p50" },
+        { "expr": "histogram_quantile(0.95, sum by (le) (rate(banking_transaction_duration_seconds_bucket[2m])))", "legendFormat": "p95" },
+        { "expr": "histogram_quantile(0.99, sum by (le) (rate(banking_transaction_duration_seconds_bucket[2m])))", "legendFormat": "p99" }
+      ]
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "5-Minute Transaction Volume by Operation & Outcome",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 24 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "expr": "sum by (transaction_type, outcome) (increase(banking_transactions_total[5m]))", "legendFormat": "{{transaction_type}} - {{outcome}}" }
       ]
     },
     {
       "id": 5,
       "type": "timeseries",
-      "title": "Traffic Generator Client Outcomes by Branch",
-      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 16 },
+      "title": "Client-Side Outcomes by Branch (COMPLETED / REJECTED / NETWORK_ERROR)",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 24 },
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "fieldConfig": { "defaults": { "unit": "ops" } },
       "targets": [
         {
           "expr": "sum by (branch_id, outcome) (rate(traffic_generator_requests_total[1m]))",
-          "legendFormat": "Client {{branch_id}} - {{outcome}}"
+          "legendFormat": "{{branch_id}} - {{outcome}}"
         }
       ]
     }

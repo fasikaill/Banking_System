@@ -53,6 +53,7 @@ def _to_transaction_response(
         source_account_id=tx.source_account_id,
         destination_account_id=tx.destination_account_id,
         branch_id=tx.branch_id,  # type: ignore[arg-type]
+        device_id=tx.device_id,
         channel=tx.channel,  # type: ignore[arg-type]
         correlation_id=tx.correlation_id,
         failure_code=tx.failure_code,
@@ -107,6 +108,7 @@ def _finalize_tx_telemetry(
     start_time: float,
     transaction_id: uuid.UUID | None = None,
     error_code: str | None = None,
+    device_id: str | None = None,
 ) -> None:
     duration = time.perf_counter() - start_time
     record_transaction_metrics(
@@ -115,9 +117,11 @@ def _finalize_tx_telemetry(
         transaction_type=transaction_type,
         outcome=outcome,
         duration_seconds=duration,
+        device_id=device_id,
     )
     update_log_context(
         branch_id=branch_id,
+        device_id=device_id,
         channel=channel,
         transaction_type=transaction_type,
         transaction_id=str(transaction_id) if transaction_id else None,
@@ -139,6 +143,7 @@ def _record_failed_transaction(
     source_account_id: uuid.UUID | None,
     destination_account_id: uuid.UUID | None,
     branch_id: str,
+    device_id: str | None = None,
     channel: str,
     correlation_id: str,
     idempotency_key: str | None,
@@ -161,6 +166,7 @@ def _record_failed_transaction(
             source_account_id=source_account_id,
             destination_account_id=destination_account_id,
             branch_id=branch_id,
+            device_id=device_id,
             channel=channel,
             idempotency_key=idempotency_key,
             correlation_id=correlation_id,
@@ -270,6 +276,7 @@ def deposit(
             source_account_id=None,
             destination_account_id=account.id,
             branch_id=payload.branch_id,
+            device_id=payload.device_id,
             channel=payload.channel,
             idempotency_key=idempotency_key,
             correlation_id=correlation_id,
@@ -321,6 +328,7 @@ def deposit(
             outcome="FAILED",
             start_time=start,
             error_code=exc.error_code,
+            device_id=payload.device_id,
         )
         raise
 
@@ -331,6 +339,7 @@ def deposit(
         outcome="COMPLETED",
         start_time=start,
         transaction_id=tx.id,
+        device_id=payload.device_id,
     )
     return IdempotentResult(status_code=201, body=response_body, replayed=False)
 
@@ -381,6 +390,7 @@ def withdraw(
             source_account_id=account.id,
             destination_account_id=None,
             branch_id=payload.branch_id,
+            device_id=payload.device_id,
             channel=payload.channel,
             idempotency_key=idempotency_key,
             correlation_id=correlation_id,
@@ -434,6 +444,7 @@ def withdraw(
                 source_account_id=payload.account_id,
                 destination_account_id=None,
                 branch_id=payload.branch_id,
+                device_id=payload.device_id,
                 channel=payload.channel,
                 correlation_id=correlation_id,
                 idempotency_key=idempotency_key,
@@ -449,6 +460,7 @@ def withdraw(
             outcome="FAILED",
             start_time=start,
             error_code=exc.error_code,
+            device_id=payload.device_id,
         )
         raise
 
@@ -459,6 +471,7 @@ def withdraw(
         outcome="COMPLETED",
         start_time=start,
         transaction_id=tx.id,
+        device_id=payload.device_id,
     )
     return IdempotentResult(status_code=201, body=response_body, replayed=False)
 
@@ -514,6 +527,7 @@ def transfer(
             source_account_id=source.id,
             destination_account_id=destination.id,
             branch_id=payload.branch_id,
+            device_id=payload.device_id,
             channel=payload.channel,
             idempotency_key=idempotency_key,
             correlation_id=correlation_id,
@@ -577,6 +591,7 @@ def transfer(
                 source_account_id=payload.source_account_id,
                 destination_account_id=payload.destination_account_id,
                 branch_id=payload.branch_id,
+                device_id=payload.device_id,
                 channel=payload.channel,
                 correlation_id=correlation_id,
                 idempotency_key=idempotency_key,
@@ -592,6 +607,7 @@ def transfer(
             outcome="FAILED",
             start_time=start,
             error_code=exc.error_code,
+            device_id=payload.device_id,
         )
         raise
 
@@ -602,6 +618,7 @@ def transfer(
         outcome="COMPLETED",
         start_time=start,
         transaction_id=tx.id,
+        device_id=payload.device_id,
     )
     return IdempotentResult(status_code=201, body=response_body, replayed=False)
 

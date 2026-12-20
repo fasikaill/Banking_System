@@ -11,20 +11,22 @@ Address rationale: [`ip-addressing-plan.md`](ip-addressing-plan.md). Router/OSPF
 ## 1. Topology
 
 ```
- BR1-Client --- BR-1 --+
- BR2-Client --- BR-2 --+--- WAN-R1 --- DC-R1 --- [Cloud node] --- host-only adapter 10.250.0.1
- BR3-Client --- BR-3 --+       |                                      |
-                               +--- HO-R1                       Docker: API :8000, PostgreSQL,
-                                                                Prometheus, Grafana, Loki, exporters
+ BR1-Client (T1..T3, ATM1..2) --- BR1-SW --- BR-1 --+
+ BR2-Client (T1..T3, ATM1..2) --- BR2-SW --- BR-2 --+
+ BR3-Client (T1..T3, ATM1..2) --- BR3-SW --- BR-3 --+--- WAN-R1 --- DC-R1 --- [Cloud vm:eth2] --- 10.250.0.1
+ BR4-Client (T1..T3, ATM1..2) --- BR4-SW --- BR-4 --+       |                                         |
+ BR5-Client (T1..T3, ATM1..2) --- BR5-SW --- BR-5 --+       +--- HO-R1                     Docker: API :8000, PostgreSQL,
+                                                                                           Prometheus, Grafana, Loki, exporters
 ```
 
-Traffic path required by the project: **branch client -> branch router -> WAN-R1 -> DC-R1 -> host (Banking API)**.
+Traffic path required by the project: **teller/ATM virtual IP -> branch switch (`BR{n}-SW`) -> branch router (`BR-{n}`) -> `WAN-R1` -> `DC-R1` -> host (Banking API)**.
 
-| Node | Image | Adapters (ethN = GNS3 adapter N) |
+| Node | Type / Image | Adapters |
 |---|---|---|
-| `DC-R1`, `WAN-R1`, `HO-R1`, `BR-1`, `BR-2`, `BR-3` | `bank-lab/frr-snmp:1.0` | see [IP plan, section 3](ip-addressing-plan.md) |
-| `BR1-Client`, `BR2-Client`, `BR3-Client` | `bank-lab/branch-client:1.0` | eth0 only |
-| `Docker-Host-Cloud` | GNS3 Cloud node | bound to the VirtualBox host-only adapter |
+| `DC-R1`, `WAN-R1`, `HO-R1`, `BR-1..BR-5` | `bank-lab/frr-snmp:1.0` (FRR 10.3 + Net-SNMP) | see [IP plan, section 4](ip-addressing-plan.md) |
+| `BR1-SW..BR5-SW` | GNS3 built-in `ethernet_switch` | port 0 = router `eth1`, port 1 = client `eth0` |
+| `BR1-Client..BR5-Client` | `bank-lab/branch-client:1.0` (3 tellers + 2 ATMs per branch via `eth0` virtual IPs) | `eth0` (`10.252.{n}.10` mgmt + `.11-.13` tellers + `.21-.22` ATMs) |
+| `Docker-Host-Cloud` | GNS3 Cloud node | bound to `vm:eth2` (`VirtualBox Host-Only Ethernet Adapter #2`) |
 
 Notes:
 - `HO-R1` eth1 (head-office LAN `10.252.10.0/24`) is configured but intentionally has nothing attached
@@ -101,12 +103,11 @@ short on RAM, stop the traffic generator first and give the GNS3 VM only what it
 
 | Claim | Status | Evidence |
 |---|---|---|
-| Router configs are internally consistent (addresses, subnets, OSPF networks, timers, SNMP, Prometheus targets, builder plan) | **Verified, automated** | `python network/tests/check_configs.py` (198 checks) |
-| Real FRR 8.4.4 + net-snmp run `frr.conf`/`snmpd.conf` in Linux namespaces | **Verified in Linux namespace emulation, separate from live GNS3** | `docs/test-results/netns-verification.md` (36/36) |
-| Live GNS3 2.2.63 (`bank-network-lab`) build, 6 FRR 10.3 + Net-SNMP routers, 3 branch clients, OSPF `Full` convergence, gateway/cross-branch/return-route pings | **Verified live on GNS3 Desktop + GNS3 VM 2.2.63** | `WAN-R1` 5 `Full` neighbors; `BR1..3` ping gateways, `10.250.0.2`, and cross-branch (`0%` loss); Windows pings all 6 loopbacks and 3 clients |
-| Branch clients -> live FastAPI/PostgreSQL (`10.250.0.1:8000`) & synthetic traffic burst | **Verified live across GNS3 WAN + Docker Compose** | `BR1..3` curl `/health/live` & `/health/ready`; `BR1-Client` 10-request `generator.cli` burst completed (`10/10`) |
-| Prometheus ICMP/SNMP scraping + Grafana datasources/dashboards + Loki log ingestion | **Verified live** | `blackbox-icmp-branches` (3/3 up), `snmp-gns3-routers` (6/6 routers up, 21 `ifOperStatus` series), 4 Grafana dashboards provisioned, Loki receiving `banking-observability-api` JSON logs |
-| `tc netem` / GNS3 `--apply-wan-profile` delay/loss & full Phase 6 fault experiments against live GNS3 | **NOT yet run on live GNS3** | Topology built without `--apply-wan-profile` |
+| Router configs, 5 switches, 25 teller/ATM endpoints, SNMP, Prometheus, and builder plan agree | **Verified, automated** | `python network/tests/check_configs.py` (`381/381`) |
+| Real FRR 8.4.4 + net-snmp run `frr.conf`/`snmpd.conf` in Linux namespaces | **Verified in Linux namespace emulation, separate from live GNS3** | `docs/test-results/netns-verification.md` (`36/36`) |
+| Original 3-branch live GNS3 (`bank-network-lab`) + Phase 6 baseline experiments | **Preserved** | `docs/test-results/phase6-3branch-baseline.md` & `screenshots-3branch/` |
+| Expanded 5-branch live GNS3 (`bank-network-lab-5br`), 8 routers, 5 switches, 25 devices (`15` tellers + `10` ATMs), OSPF `Full` (7 neighbors on `WAN-R1`) | **Verified live on GNS3 Desktop + GNS3 VM 2.2.63** | `docs/test-results/phase6-experiment-report.md` |
+| Prometheus ICMP/SNMP/fleet scraping (`25/25` UP) + 4 upgraded Grafana dashboards + Loki `device_id` correlation | **Verified live** | `docs/test-results/screenshots/` |
 
 Run the automated static checks yourself:
 
