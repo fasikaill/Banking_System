@@ -3,9 +3,10 @@
 import os
 from pathlib import Path
 
-from alembic import command
 from alembic.config import Config
 from sqlalchemy import create_engine, inspect
+
+from alembic import command
 
 
 def test_alembic_upgrade_and_downgrade_roundtrip(tmp_path: Path) -> None:

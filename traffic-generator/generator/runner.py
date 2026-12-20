@@ -35,6 +35,7 @@ class AttemptRecord:
     transaction_id: str | None
     error_code: str | None
     duration_ms: float
+    device_id: str | None = None
 
 
 @dataclass

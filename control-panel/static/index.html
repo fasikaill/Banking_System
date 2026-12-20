@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Banking Lab — Experiment Control Panel</title>
+<style>
+  :root {
+    --bg: #0f141c; --panel: #171e29; --border: #2a3446; --text: #e6edf5;
+    --muted: #8b9bb4; --green: #2ea043; --red: #e5534b; --amber: #d29922; --blue: #388bfd;
+  }
+  * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+  body { margin: 0; background: var(--bg); color: var(--text); padding: 18px; }
+  header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; }
+  h1 { margin: 0; font-size: 20px; }
+  h2 { margin: 0 0 10px 0; font-size: 14px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+  .pill { padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: #232d3d; }
+  .pill.ok { background: rgba(46,160,67,.2); color: #56d364; }
+  .pill.warn { background: rgba(210,153,34,.2); color: #e3b341; }
+  .pill.bad { background: rgba(229,83,75,.2); color: #ff7b72; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 14px; margin-bottom: 14px; }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 14px; }
+  button { background: #232d3d; color: var(--text); border: 1px solid var(--border); padding: 7px 12px; border-radius: 6px; cursor: pointer; font-size: 12px; font-weight: 600; }
+  button:hover { border-color: var(--blue); }
+  button.primary { background: var(--blue); border-color: var(--blue); color: #fff; }
+  button.danger { background: var(--red); border-color: var(--red); color: #fff; }
+  button.success { background: var(--green); border-color: var(--green); color: #fff; }
+  button.warn { background: var(--amber); border-color: var(--amber); color: #111; }
+  input, select { background: #0f141c; color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; font-size: 12px; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
+  .branch-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 10px; }
+  .branch { background: #121822; border: 1px solid var(--border); border-radius: 8px; padding: 10px; }
+  .dev { display: flex; justify-content: space-between; align-items: center; font-size: 11px; padding: 4px 0; border-top: 1px solid #1e2633; }
+  .mono { font-family: ui-monospace, SFMono-Regular, monospace; }
+  #toast { position: fixed; bottom: 16px; right: 16px; background: #1f2937; border: 1px solid var(--blue); padding: 10px 14px; border-radius: 8px; font-size: 12px; display: none; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  th, td { text-align: left; padding: 5px 6px; border-bottom: 1px solid var(--border); }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>5-Branch Banking Observability — Lab Control Panel</h1>
+    <div style="font-size:12px;color:var(--muted)">Local lab only (127.0.0.1:8090) &bull; All faults auto-restore on TTL expiry</div>
+  </div>
+  <div class="row" style="margin:0">
+    <span id="promBadge" class="pill">Prometheus: --</span>
+    <span id="alertBadge" class="pill">Alerts: --</span>
+    <button class="success" onclick="post('/api/restore-all', {}, 'Restored normal operation')">Restore Normal Operation</button>
+  </div>
+</header>
+
+<div class="grid">
+  <div class="card">
+    <h2>Global Traffic &amp; Surge Controls</h2>
+    <div class="row">
+      <button class="primary" onclick="post('/api/traffic/start-all', {}, 'Started all 5 branches')">Start All (25 devices)</button>
+      <button class="danger" onclick="post('/api/traffic/stop-all', {}, 'Stopped all 5 branches')">Stop All</button>
+      <button onclick="reconcile()">Verify DB Ledger</button>
+    </div>
+    <div class="row">
+      <label style="font-size:12px">Surge Target</label>
+      <select id="surgeBranch"><option>ALL</option><option>BR-01</option><option>BR-02</option><option>BR-03</option><option>BR-04</option><option>BR-05</option></select>
+      <label style="font-size:12px">Mult</label>
+      <input id="surgeMult" type="number" value="4" min="1" max="20" style="width:55px">
+      <label style="font-size:12px">Sec</label>
+      <input id="surgeDur" type="number" value="30" min="5" max="180" style="width:60px">
+      <button class="warn" onclick="triggerSurge()">Trigger Surge</button>
+    </div>
+    <div id="reconOut" class="mono" style="font-size:11px;color:var(--muted)">Ledger check not run yet.</div>
+  </div>
+
+  <div class="card">
+    <h2>API Fault Injection (Pre-Commit Safe)</h2>
+    <div class="row">
+      <label style="font-size:12px">Branch</label>
+      <select id="apiBranch"><option value="">ALL</option><option>BR-01</option><option>BR-02</option><option>BR-03</option><option>BR-04</option><option>BR-05</option></select>
+      <label style="font-size:12px">Error %</label>
+      <input id="apiErr" type="number" value="60" min="0" max="100" style="width:60px">
+      <label style="font-size:12px">Status</label>
+      <select id="apiCode"><option>503</option><option>500</option><option>504</option></select>
+    </div>
+    <div class="row">
+      <label style="font-size:12px">Timeout %</label>
+      <input id="apiTo" type="number" value="0" min="0" max="100" style="width:60px">
+      <label style="font-size:12px">Latency ms</label>
+      <input id="apiLat" type="number" value="0" min="0" max="10000" style="width:70px">
+      <label style="font-size:12px">TTL s</label>
+      <input id="apiTtl" type="number" value="150" min="5" max="300" style="width:60px">
+    </div>
+    <div class="row">
+      <button class="danger" onclick="injectApiFault()">Apply API Fault</button>
+      <button class="success" onclick="post('/api/faults/api/reset', {}, 'API faults cleared')">Clear API Fault</button>
+    </div>
+    <div id="apiFaultStatus" class="mono" style="font-size:11px;color:var(--muted)">Normal</div>
+  </div>
+
+  <div class="card">
+    <h2>GNS3 Network Faults &amp; Service Outages</h2>
+    <div class="row">
+      <select id="netBranch"><option>BR-01</option><option>BR-02</option><option>BR-03</option><option>BR-04</option><option>BR-05</option></select>
+      <label style="font-size:12px">Delay ms</label><input id="netDelay" type="number" value="350" style="width:62px">
+      <label style="font-size:12px">Loss %</label><input id="netLoss" type="number" value="30" style="width:55px">
+      <label style="font-size:12px">TTL s</label><input id="netTtl" type="number" value="150" style="width:58px">
+    </div>
+    <div class="row">
+      <button class="warn" onclick="netFault('latency')">Inject Latency</button>
+      <button class="warn" onclick="netFault('loss')">Inject Loss</button>
+      <button class="danger" onclick="netFault('disconnect')">Disconnect WAN</button>
+      <button class="success" onclick="netFault('restore')">Restore Link</button>
+    </div>
+    <div class="row" style="margin-top:10px;border-top:1px solid var(--border);padding-top:10px">
+      <button class="danger" onclick="post('/api/faults/service/stop', {service:'api',ttl_seconds:120}, 'Stopped banking-api (auto-restart 120s)')">Stop API</button>
+      <button class="success" onclick="post('/api/faults/service/start', {service:'api'}, 'Started banking-api')">Start API</button>
+      <button class="danger" onclick="post('/api/faults/service/stop', {service:'postgres',ttl_seconds:120}, 'Stopped postgres (auto-restart 120s)')">Stop PostgreSQL</button>
+      <button class="success" onclick="post('/api/faults/service/start', {service:'postgres'}, 'Started postgres')">Start PostgreSQL</button>
+    </div>
+    <div id="infraFaultStatus" class="mono" style="font-size:11px;color:var(--muted)">No active network/service faults</div>
+  </div>
+</div>
+
+<div class="card" style="margin-bottom:14px">
+  <h2>Branches (3 Tellers + 2 ATMs per Branch)</h2>
+  <div id="branches" class="branch-grid"></div>
+</div>
+
+<div class="grid">
+  <div class="card">
+    <h2>Active Prometheus Alerts</h2>
+    <table><thead><tr><th>Alert</th><th>Branch</th><th>State</th><th>Severity</th></tr></thead><tbody id="alertsBody"></tbody></table>
+  </div>
+  <div class="card">
+    <h2>Recent Control Events</h2>
+    <table><thead><tr><th>UTC</th><th>Kind</th><th>Target</th><th>Detail</th></tr></thead><tbody id="eventsBody"></tbody></table>
+  </div>
+</div>
+
+<div id="toast"></div>
+<script>
+function toast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg; el.style.display = 'block';
+  setTimeout(() => el.style.display = 'none', 3200);
+}
+async function post(url, body, okMsg) {
+  try {
+    const r = await fetch(url, { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body || {}) });
+    const data = await r.json();
+    if (!r.ok) { toast('Error: ' + (data.detail || r.status)); return; }
+    if (okMsg) toast(okMsg);
+    refresh();
+    return data;
+  } catch (e) { toast('Request failed: ' + e); }
+}
+function triggerSurge() {
+  post('/api/traffic/surge', {
+    branch_id: document.getElementById('surgeBranch').value,
+    multiplier: parseFloat(document.getElementById('surgeMult').value),
+    duration_seconds: parseFloat(document.getElementById('surgeDur').value)
+  }, 'Surge triggered');
+}
+function injectApiFault() {
+  const br = document.getElementById('apiBranch').value;
+  post('/api/faults/api', {
+    branch_filter: br || null,
+    error_rate: parseFloat(document.getElementById('apiErr').value) / 100.0,
+    error_status: parseInt(document.getElementById('apiCode').value, 10),
+    timeout_rate: parseFloat(document.getElementById('apiTo').value) / 100.0,
+    latency_ms: parseInt(document.getElementById('apiLat').value, 10),
+    ttl_seconds: parseFloat(document.getElementById('apiTtl').value)
+  }, 'API fault applied');
+}
+function netFault(action) {
+  post('/api/faults/network', {
+    branch_id: document.getElementById('netBranch').value,
+    action,
+    delay_ms: parseInt(document.getElementById('netDelay').value, 10),
+    packet_loss_pct: parseInt(document.getElementById('netLoss').value, 10),
+    ttl_seconds: parseFloat(document.getElementById('netTtl').value)
+  }, `Network ${action} sent`);
+}
+async function reconcile() {
+  const out = document.getElementById('reconOut');
+  out.textContent = 'Running SQL ledger audit...';
+  const d = await post('/api/reconcile', {}, 'Ledger reconciliation complete');
+  if (d) out.textContent = `balanced=${d.balanced} accts=${d.total_accounts} neg=${d.negative_balances} total=${d.total_balance} unbal_xfer=${d.unbalanced_transfers} mismatch=${d.account_balance_mismatches}`;
+}
+async function refresh() {
+  try {
+    const r = await fetch('/api/overview');
+    const d = await r.json();
+    const pb = document.getElementById('promBadge');
+    pb.textContent = `Targets: ${d.prometheus.targets_up}/${d.prometheus.targets_total}`;
+    pb.className = 'pill ' + (d.prometheus.targets_up === d.prometheus.targets_total && d.prometheus.targets_total > 0 ? 'ok' : 'warn');
+    const ab = document.getElementById('alertBadge');
+    const firing = d.prometheus.alerts.filter(a => a.state === 'firing').length;
+    ab.textContent = `Alerts: ${firing} firing`;
+    ab.className = 'pill ' + (firing > 0 ? 'bad' : 'ok');
+
+    const af = d.api_faults;
+    document.getElementById('apiFaultStatus').textContent = af.available && af.enabled
+      ? `ACTIVE (${af.branch_filter || 'ALL'}): err=${Math.round(af.error_rate*100)}% (${af.error_status}) to=${Math.round(af.timeout_rate*100)}% lat=${af.latency_ms}ms rem=${af.remaining_seconds}s`
+      : 'Normal (no injected API fault)';
+
+    const parts = [];
+    for (const [b, m] of Object.entries(d.network_faults)) parts.push(`${b}: ${m.detail} (${m.remaining_seconds}s)`);
+    for (const [s, m] of Object.entries(d.service_faults)) parts.push(`svc ${s}: STOPPED (${m.remaining_seconds}s)`);
+    document.getElementById('infraFaultStatus').textContent = parts.length ? parts.join(' | ') : 'No active network/service faults';
+
+    const bg = document.getElementById('branches');
+    bg.innerHTML = Object.entries(d.branches).map(([bid, info]) => {
+      if (!info.online) return `<div class="branch"><div class="row" style="justify-content:space-between"><strong>${bid}</strong><span class="pill bad">offline</span></div></div>`;
+      const s = info.data;
+      const devs = s.devices.map(dev => `<div class="dev">
+        <span><span class="mono">${dev.device_id}</span> (${dev.role})</span>
+        <span>${dev.completed}/${dev.rejected}/${dev.network_errors} &bull; ${dev.rate_per_sec}/s</span>
+        <button style="padding:2px 6px;font-size:10px" onclick="post('/api/traffic/device',{branch_id:'${bid}',device_id:'${dev.device_id}',enabled:${!dev.enabled}},'Toggled ${dev.device_id}')">${dev.enabled ? 'Pause' : 'Run'}</button>
+      </div>`).join('');
+      return `<div class="branch">
+        <div class="row" style="justify-content:space-between"><strong>${bid}</strong><span class="pill ${s.enabled_count>0?'ok':'warn'}">${s.enabled_count}/${s.device_count} &bull; ${s.total_rate_target}/s</span></div>
+        <div class="row">
+          <button onclick="post('/api/traffic/branch/${bid}/start',{},'Started ${bid}')">Start</button>
+          <button onclick="post('/api/traffic/branch/${bid}/stop',{},'Stopped ${bid}')">Stop</button>
+          <button onclick="post('/api/traffic/branch/${bid}/rate',{rate_per_sec:0.2},'Low rate ${bid}')">0.2/s</button>
+          <button onclick="post('/api/traffic/branch/${bid}/rate',{rate_per_sec:1.0},'1.0/s ${bid}')">1.0/s</button>
+        </div>
+        ${devs}
+      </div>`;
+    }).join('');
+
+    document.getElementById('alertsBody').innerHTML = d.prometheus.alerts.length
+      ? d.prometheus.alerts.map(a => `<tr><td>${a.alertname}</td><td>${a.branch_id}</td><td>${a.state}</td><td>${a.severity}</td></tr>`).join('')
+      : '<tr><td colspan="4" style="color:var(--muted)">No active alerts</td></tr>';
+
+    document.getElementById('eventsBody').innerHTML = d.events.map(e => `<tr><td class="mono">${e.timestamp.slice(11,19)}</td><td>${e.kind}</td><td>${e.target}</td><td>${e.detail}</td></tr>`).join('');
+  } catch (e) { console.error(e); }
+}
+refresh();
+setInterval(refresh, 3000);
+</script>
+</body>
+</html>

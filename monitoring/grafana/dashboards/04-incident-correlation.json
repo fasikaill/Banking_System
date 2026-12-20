@@ -1,10 +1,10 @@
 {
   "uid": "banking-incident-correlation",
-  "title": "04 - Incident Correlation (Network + Transactions + Logs)",
-  "tags": ["banking-lab", "correlation", "loki", "phase5"],
+  "title": "04 - Incident Correlation (Network + Transactions + Alerts + Logs)",
+  "tags": ["banking-lab", "correlation", "loki", "5-branch"],
   "timezone": "utc",
   "schemaVersion": 39,
-  "version": 1,
+  "version": 2,
   "refresh": "10s",
   "time": { "from": "now-30m", "to": "now" },
   "templating": {
@@ -13,28 +13,58 @@
         "name": "branch_id",
         "type": "custom",
         "label": "Branch ID",
-        "query": "BR-01,BR-02,BR-03",
+        "query": "BR-01,BR-02,BR-03,BR-04,BR-05",
         "current": { "text": "BR-01", "value": "BR-01" }
       }
     ]
   },
   "panels": [
     {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Incident & Alert Timeline (Prometheus ALERTS)",
+      "description": "1 = alert firing or pending across any branch/service",
+      "gridPos": { "h": 6, "w": 24, "x": 0, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "expr": "ALERTS{alertstate=~\"firing|pending\"}", "legendFormat": "{{alertname}} [{{alertstate}}] {{branch_id}}" }
+      ]
+    },
+    {
       "id": 1,
       "type": "timeseries",
-      "title": "Selected Branch Network Reachability & RTT ($branch_id)",
-      "gridPos": { "h": 7, "w": 12, "x": 0, "y": 0 },
+      "title": "Selected Branch Reachability, Loss & RTT ($branch_id)",
+      "gridPos": { "h": 7, "w": 12, "x": 0, "y": 6 },
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "targets": [
         { "expr": "probe_success{branch_id=\"$branch_id\"}", "legendFormat": "ICMP Up" },
-        { "expr": "probe_duration_seconds{branch_id=\"$branch_id\"}", "legendFormat": "RTT (s)" }
+        { "expr": "probe_duration_seconds{branch_id=\"$branch_id\"}", "legendFormat": "RTT (s)" },
+        { "expr": "1 - avg_over_time(probe_success{branch_id=\"$branch_id\"}[2m])", "legendFormat": "Loss Ratio (2m)" }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Branch Failure Rate vs 30% Alert Threshold ($branch_id)",
+      "gridPos": { "h": 7, "w": 12, "x": 12, "y": 6 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "percentunit", "min": 0, "max": 1 } },
+      "targets": [
+        {
+          "expr": "sum by (branch_id) (rate(banking_transactions_total{branch_id=\"$branch_id\", outcome=\"FAILED\"}[2m])) / clamp_min(sum by (branch_id) (rate(banking_transactions_total{branch_id=\"$branch_id\"}[2m])), 0.001)",
+          "legendFormat": "$branch_id FAILED ratio"
+        },
+        {
+          "expr": "vector(0.30)",
+          "legendFormat": "HighTransactionFailureRate (30%)"
+        }
       ]
     },
     {
       "id": 2,
       "type": "timeseries",
       "title": "Client vs API Transaction Outcomes ($branch_id)",
-      "gridPos": { "h": 7, "w": 12, "x": 12, "y": 0 },
+      "gridPos": { "h": 7, "w": 24, "x": 0, "y": 13 },
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "targets": [
         { "expr": "sum by (outcome) (rate(traffic_generator_requests_total{branch_id=\"$branch_id\"}[1m]))", "legendFormat": "Client {{outcome}}" },
@@ -45,7 +75,7 @@
       "id": 3,
       "type": "logs",
       "title": "Correlated Structured JSON Logs for $branch_id (Loki)",
-      "gridPos": { "h": 11, "w": 24, "x": 0, "y": 7 },
+      "gridPos": { "h": 11, "w": 24, "x": 0, "y": 20 },
       "datasource": { "type": "loki", "uid": "loki" },
       "targets": [
         { "expr": "{service=\"banking-observability-api\", branch_id=\"$branch_id\"} | json" }

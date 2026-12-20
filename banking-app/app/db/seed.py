@@ -20,7 +20,7 @@ from app.models.transaction import Transaction
 
 logger = logging.getLogger(__name__)
 
-SYNTHETIC_BRANCHES = ("BR-01", "BR-02", "BR-03")
+SYNTHETIC_BRANCHES = ("BR-01", "BR-02", "BR-03", "BR-04", "BR-05")
 
 
 def seed_synthetic_accounts(

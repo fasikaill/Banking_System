@@ -1,7 +1,11 @@
-# Compose overlay for Phase 4 GNS3 network integration.
+# Compose overlay for Phase 4+ GNS3 network integration & lab fault control.
 # Usage: docker compose -f docker-compose.yml -f docker-compose.gns3.yml up -d
 
 services:
+  api:
+    environment:
+      LAB_FAULT_CONTROL_ENABLED: "true"
+
   blackbox-exporter:
     cap_add:
       - NET_RAW

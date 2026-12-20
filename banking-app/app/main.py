@@ -13,6 +13,7 @@ from app.core.exceptions import BankingError
 from app.db.session import wait_for_database
 from app.logging.context import get_correlation_id
 from app.logging.json_logger import configure_logging
+from app.observability.faults import router as faults_router
 from app.observability.health import router as observability_router
 from app.observability.middleware import CORRELATION_ID_HEADER, ObservabilityMiddleware
 from app.schemas.health import ErrorResponse
@@ -54,6 +55,7 @@ def create_app() -> FastAPI:
 
     app.add_middleware(ObservabilityMiddleware)
     app.include_router(observability_router)
+    app.include_router(faults_router)
     app.include_router(api_v1_router)
 
     @app.exception_handler(BankingError)

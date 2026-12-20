@@ -21,6 +21,9 @@ class _BaseTransactionRequest(BaseModel):
 
     amount: PositiveMoney
     branch_id: BranchId
+    device_id: str | None = Field(
+        default=None, min_length=1, max_length=32, pattern=r"^[A-Za-z0-9_-]+$"
+    )
     channel: Channel = "API"
     currency: str = Field(default="ETB", min_length=3, max_length=3)
     idempotency_key: str | None = Field(default=None, min_length=1, max_length=128)
@@ -81,6 +84,7 @@ class TransactionResponse(BaseModel):
     source_account_id: uuid.UUID | None
     destination_account_id: uuid.UUID | None
     branch_id: BranchId
+    device_id: str | None = None
     channel: Channel
     correlation_id: str
     failure_code: str | None = None

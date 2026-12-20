@@ -34,6 +34,7 @@ class Settings(BaseSettings):
 
     seed_account_count: int = Field(default=500, ge=1, alias="SEED_ACCOUNT_COUNT")
     seed_random_seed: int = Field(default=20261205, alias="SEED_RANDOM_SEED")
+    lab_fault_control_enabled: bool = Field(default=False, alias="LAB_FAULT_CONTROL_ENABLED")
 
 
 @lru_cache(maxsize=1)

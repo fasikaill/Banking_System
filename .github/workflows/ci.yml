@@ -39,6 +39,40 @@ jobs:
           docker compose build api
           docker compose --profile traffic build traffic-generator
 
+  network-lab:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Static network configuration checks (no network needed)
+        run: |
+          pip install pyyaml
+          python network/tests/check_configs.py
+
+      - name: Build router and branch-client images
+        run: |
+          docker build -f network/images/frr-snmp/Dockerfile -t bank-lab/frr-snmp:1.0 .
+          docker build -f network/images/branch-client/Dockerfile -t bank-lab/branch-client:1.0 .
+
+      - name: OSPF/SNMP acceptance test (Linux namespace emulation, not GNS3)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y frr snmpd snmp nftables bc iproute2 iputils-ping curl
+          sudo FAULT_RUNS=1 network/tests/netns_verify.sh /tmp/netns-verification.md
+
+      - name: Upload emulation report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: netns-verification
+          path: /tmp/netns-verification.md
+
   test-postgres:
     runs-on: ubuntu-latest
     services:

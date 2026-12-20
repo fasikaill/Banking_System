@@ -72,6 +72,10 @@ scrape_configs:
         labels: { branch_id: "BR-02", router: "BR-2" }
       - targets: ["10.255.0.13"]
         labels: { branch_id: "BR-03", router: "BR-3" }
+      - targets: ["10.255.0.14"]
+        labels: { branch_id: "BR-04", router: "BR-4" }
+      - targets: ["10.255.0.15"]
+        labels: { branch_id: "BR-05", router: "BR-5" }
     relabel_configs:
       - source_labels: [__address__]
         target_label: __param_target
@@ -102,6 +106,10 @@ scrape_configs:
         labels: { router: "BR-2", branch_id: "BR-02" }
       - targets: ["10.255.0.13"]
         labels: { router: "BR-3", branch_id: "BR-03" }
+      - targets: ["10.255.0.14"]
+        labels: { router: "BR-4", branch_id: "BR-04" }
+      - targets: ["10.255.0.15"]
+        labels: { router: "BR-5", branch_id: "BR-05" }
     relabel_configs:
       - source_labels: [__address__]
         target_label: __param_target
@@ -112,4 +120,13 @@ scrape_configs:
 
   - job_name: traffic-generator
     static_configs:
-      - targets: ["traffic-generator:9105"]
+      - targets: ["10.252.1.10:9105"]
+        labels: { branch_id: "BR-01", client: "BR1-Client" }
+      - targets: ["10.252.2.10:9105"]
+        labels: { branch_id: "BR-02", client: "BR2-Client" }
+      - targets: ["10.252.3.10:9105"]
+        labels: { branch_id: "BR-03", client: "BR3-Client" }
+      - targets: ["10.252.4.10:9105"]
+        labels: { branch_id: "BR-04", client: "BR4-Client" }
+      - targets: ["10.252.5.10:9105"]
+        labels: { branch_id: "BR-05", client: "BR5-Client" }
