@@ -9,7 +9,7 @@
   ],
   "timezone": "utc",
   "schemaVersion": 39,
-  "version": 6,
+  "version": 7,
   "refresh": "5s",
   "time": {
     "from": "now-15m",
@@ -33,15 +33,336 @@
   },
   "panels": [
     {
+      "id": 10,
+      "type": "stat",
+      "title": "System Health",
+      "description": "Solid GREEN when all 25 targets + PostgreSQL are UP; RED if any is DOWN",
+      "gridPos": {
+        "h": 4,
+        "w": 5,
+        "x": 0,
+        "y": 0
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          },
+          "noValue": "SERVICE DOWN",
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "ALL SERVICES UP",
+                  "color": "green",
+                  "index": 0
+                },
+                "1": {
+                  "text": "SERVICE DOWN",
+                  "color": "red",
+                  "index": 1
+                }
+              }
+            }
+          ]
+        }
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "targets": [
+        {
+          "expr": "clamp_max((count(up == 0) or vector(0)) + (count(probe_success == 0) or vector(0)) + (count(min(pg_up) == 0) or vector(0)) + (count(absent(pg_up)) or vector(0)), 1)",
+          "instant": true
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "type": "stat",
+      "title": "Alert Status",
+      "description": "Solid GREEN = All Clear, ORANGE = Pending, RED = Firing",
+      "gridPos": {
+        "h": 4,
+        "w": 5,
+        "x": 5,
+        "y": 0
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              },
+              {
+                "color": "red",
+                "value": 2
+              }
+            ]
+          },
+          "noValue": "ALL CLEAR",
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "ALL CLEAR",
+                  "color": "green",
+                  "index": 0
+                },
+                "1": {
+                  "text": "ALERT PENDING",
+                  "color": "orange",
+                  "index": 1
+                },
+                "2": {
+                  "text": "ALERT FIRING",
+                  "color": "red",
+                  "index": 2
+                }
+              }
+            }
+          ]
+        }
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "targets": [
+        {
+          "expr": "clamp_max((count(ALERTS{alertstate=\"firing\"}) or vector(0)) * 2 + (count(ALERTS{alertstate=\"pending\"}) or vector(0)), 2)",
+          "instant": true
+        }
+      ]
+    },
+    {
+      "id": 12,
+      "type": "stat",
+      "title": "Downed Services",
+      "description": "Count of downed targets, probes, or PostgreSQL",
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 10,
+        "y": 0
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          },
+          "noValue": "0",
+          "decimals": 0
+        }
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "targets": [
+        {
+          "expr": "(count(up == 0) or vector(0)) + (count(probe_success == 0) or vector(0)) + (count(min(pg_up) == 0) or vector(0)) + (count(absent(pg_up)) or vector(0))",
+          "instant": true
+        }
+      ]
+    },
+    {
+      "id": 13,
+      "type": "stat",
+      "title": "Firing Alerts",
+      "description": "Active critical/warning firing alerts",
+      "gridPos": {
+        "h": 4,
+        "w": 5,
+        "x": 14,
+        "y": 0
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          },
+          "noValue": "0",
+          "decimals": 0
+        }
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "targets": [
+        {
+          "expr": "count(ALERTS{alertstate=\"firing\"}) or vector(0)",
+          "instant": true
+        }
+      ]
+    },
+    {
+      "id": 14,
+      "type": "stat",
+      "title": "Pending Alerts",
+      "description": "Alerts waiting out their for: timer",
+      "gridPos": {
+        "h": 4,
+        "w": 5,
+        "x": 19,
+        "y": 0
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              }
+            ]
+          },
+          "noValue": "0",
+          "decimals": 0
+        }
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "targets": [
+        {
+          "expr": "count(ALERTS{alertstate=\"pending\"}) or vector(0)",
+          "instant": true
+        }
+      ]
+    },
+    {
       "id": 7,
       "type": "table",
       "title": "Service & Probe Health Status (All UP = Green)",
       "description": "Shows any downed service/probe/DB in bold RED; shows green ALL SERVICES UP row when healthy",
       "gridPos": {
-        "h": 6,
+        "h": 5,
         "w": 11,
         "x": 0,
-        "y": 0
+        "y": 4
       },
       "datasource": {
         "type": "prometheus",
@@ -54,8 +375,8 @@
         "overrides": [
           {
             "matcher": {
-              "id": "byName",
-              "options": "Status"
+              "id": "byType",
+              "options": "number"
             },
             "properties": [
               {
@@ -145,10 +466,10 @@
       "title": "Current Alert Status (All Clear = Green)",
       "description": "Shows FIRING (red) / PENDING (orange) alerts; shows green ALL CLEAR row when no alerts are active",
       "gridPos": {
-        "h": 6,
+        "h": 5,
         "w": 13,
         "x": 11,
-        "y": 0
+        "y": 4
       },
       "datasource": {
         "type": "prometheus",
@@ -161,8 +482,8 @@
         "overrides": [
           {
             "matcher": {
-              "id": "byName",
-              "options": "State"
+              "id": "byRegexp",
+              "options": "^(State|alertstate)$"
             },
             "properties": [
               {
@@ -201,8 +522,8 @@
           },
           {
             "matcher": {
-              "id": "byName",
-              "options": "Severity"
+              "id": "byRegexp",
+              "options": "^(Severity|severity)$"
             },
             "properties": [
               {
@@ -280,7 +601,7 @@
         "h": 6,
         "w": 12,
         "x": 0,
-        "y": 6
+        "y": 9
       },
       "datasource": {
         "type": "prometheus",
@@ -350,7 +671,7 @@
         "h": 6,
         "w": 12,
         "x": 12,
-        "y": 6
+        "y": 9
       },
       "datasource": {
         "type": "prometheus",
@@ -424,7 +745,7 @@
         "h": 7,
         "w": 12,
         "x": 0,
-        "y": 12
+        "y": 15
       },
       "datasource": {
         "type": "prometheus",
@@ -453,7 +774,7 @@
         "h": 7,
         "w": 12,
         "x": 12,
-        "y": 12
+        "y": 15
       },
       "datasource": {
         "type": "prometheus",
@@ -527,7 +848,7 @@
         "h": 7,
         "w": 24,
         "x": 0,
-        "y": 19
+        "y": 22
       },
       "datasource": {
         "type": "prometheus",
@@ -616,7 +937,7 @@
         "h": 10,
         "w": 12,
         "x": 0,
-        "y": 26
+        "y": 29
       },
       "datasource": {
         "type": "loki",
@@ -637,7 +958,7 @@
         "h": 10,
         "w": 12,
         "x": 12,
-        "y": 26
+        "y": 29
       },
       "datasource": {
         "type": "loki",

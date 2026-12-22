@@ -9,7 +9,7 @@
   ],
   "timezone": "utc",
   "schemaVersion": 39,
-  "version": 5,
+  "version": 6,
   "refresh": "5s",
   "time": {
     "from": "now-15m",
@@ -84,7 +84,8 @@
       "targets": [
         {
           "expr": "max(up{job=\"banking-api\"}) or vector(0)",
-          "legendFormat": "API"
+          "legendFormat": "API",
+          "instant": true
         }
       ]
     },
@@ -156,7 +157,8 @@
       "targets": [
         {
           "expr": "max(probe_success{job=\"blackbox-http-api\"}) or vector(0)",
-          "legendFormat": "Ready"
+          "legendFormat": "Ready",
+          "instant": true
         }
       ]
     },
@@ -228,7 +230,8 @@
       "targets": [
         {
           "expr": "min(pg_up) or vector(0)",
-          "legendFormat": "PostgreSQL"
+          "legendFormat": "PostgreSQL",
+          "instant": true
         }
       ]
     },
@@ -300,7 +303,8 @@
       "targets": [
         {
           "expr": "max(up{job=\"postgres-exporter\"}) or vector(0)",
-          "legendFormat": "PG Exp"
+          "legendFormat": "PG Exp",
+          "instant": true
         }
       ]
     },
@@ -366,7 +370,8 @@
       "targets": [
         {
           "expr": "(sum(rate(http_requests_total{status_class=\"5xx\"}[30s])) / clamp_min(sum(rate(http_requests_total[30s])), 0.001)) or vector(0)",
-          "legendFormat": "5xx"
+          "legendFormat": "5xx",
+          "instant": true
         }
       ]
     },
@@ -429,7 +434,8 @@
       "targets": [
         {
           "expr": "histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket[1m])))",
-          "legendFormat": "p95"
+          "legendFormat": "p95",
+          "instant": true
         }
       ]
     },
@@ -492,7 +498,8 @@
       "targets": [
         {
           "expr": "sum(http_requests_in_flight) or vector(0)",
-          "legendFormat": "in-flight"
+          "legendFormat": "in-flight",
+          "instant": true
         }
       ]
     },
@@ -547,7 +554,8 @@
       "targets": [
         {
           "expr": "count(ALERTS{alertname=~\"PostgreSQLUnavailable|BankingAPIUnavailableOrHighErrorRate\", alertstate=\"firing\"}) or vector(0)",
-          "legendFormat": "Firing"
+          "legendFormat": "Firing",
+          "instant": true
         }
       ]
     },
@@ -571,8 +579,8 @@
         "overrides": [
           {
             "matcher": {
-              "id": "byName",
-              "options": "Status"
+              "id": "byType",
+              "options": "number"
             },
             "properties": [
               {
@@ -703,7 +711,8 @@
       "targets": [
         {
           "expr": "pg_database_size_bytes{datname=\"banking_lab\"}",
-          "legendFormat": "banking_lab"
+          "legendFormat": "banking_lab",
+          "instant": true
         }
       ]
     },
@@ -768,7 +777,8 @@
       "targets": [
         {
           "expr": "pg_stat_database_blks_hit{datname=\"banking_lab\"} / clamp_min(pg_stat_database_blks_hit{datname=\"banking_lab\"} + pg_stat_database_blks_read{datname=\"banking_lab\"}, 1)",
-          "legendFormat": "hit ratio"
+          "legendFormat": "hit ratio",
+          "instant": true
         }
       ]
     },
@@ -831,7 +841,8 @@
       "targets": [
         {
           "expr": "sum(pg_locks_count{datname=\"banking_lab\"})",
-          "legendFormat": "locks"
+          "legendFormat": "locks",
+          "instant": true
         }
       ]
     },
@@ -890,7 +901,8 @@
       "targets": [
         {
           "expr": "sum(increase(http_requests_total{status_class=\"5xx\"}[5m])) or vector(0)",
-          "legendFormat": "5xx"
+          "legendFormat": "5xx",
+          "instant": true
         }
       ]
     },

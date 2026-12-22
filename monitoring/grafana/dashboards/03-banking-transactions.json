@@ -9,7 +9,7 @@
   ],
   "timezone": "utc",
   "schemaVersion": 39,
-  "version": 5,
+  "version": 6,
   "refresh": "5s",
   "time": {
     "from": "now-15m",
@@ -68,7 +68,8 @@
       "targets": [
         {
           "expr": "sum(traffic_generator_device_active) or vector(0)",
-          "legendFormat": "Active"
+          "legendFormat": "Active",
+          "instant": true
         }
       ]
     },
@@ -132,7 +133,8 @@
       "targets": [
         {
           "expr": "sum(up{job=\"traffic-generator\"}) or vector(0)",
-          "legendFormat": "Clients"
+          "legendFormat": "Clients",
+          "instant": true
         }
       ]
     },
@@ -197,7 +199,8 @@
       "targets": [
         {
           "expr": "sum(rate(banking_transactions_total{outcome=\"COMPLETED\"}[1m])) / (sum(rate(banking_transactions_total[1m])) > 0)",
-          "legendFormat": "Success"
+          "legendFormat": "Success",
+          "instant": true
         }
       ]
     },
@@ -263,7 +266,8 @@
       "targets": [
         {
           "expr": "(sum(rate(banking_transactions_total{outcome=\"FAILED\"}[1m])) / clamp_min(sum(rate(banking_transactions_total[1m])), 0.001)) or vector(0)",
-          "legendFormat": "Failed"
+          "legendFormat": "Failed",
+          "instant": true
         }
       ]
     },
@@ -315,7 +319,8 @@
       "targets": [
         {
           "expr": "sum(increase(banking_transactions_total{outcome=\"COMPLETED\"}[5m])) or vector(0)",
-          "legendFormat": "Completed"
+          "legendFormat": "Completed",
+          "instant": true
         }
       ]
     },
@@ -374,7 +379,8 @@
       "targets": [
         {
           "expr": "sum(increase(banking_transactions_total{outcome=\"FAILED\"}[5m])) or vector(0)",
-          "legendFormat": "Failed"
+          "legendFormat": "Failed",
+          "instant": true
         }
       ]
     },
@@ -433,7 +439,8 @@
       "targets": [
         {
           "expr": "sum(increase(traffic_generator_requests_total{outcome=\"NETWORK_ERROR\"}[5m])) or vector(0)",
-          "legendFormat": "NetErr"
+          "legendFormat": "NetErr",
+          "instant": true
         }
       ]
     },
@@ -492,7 +499,8 @@
       "targets": [
         {
           "expr": "sum(increase(banking_transactions_total{outcome=\"REJECTED\"}[5m])) or vector(0)",
-          "legendFormat": "Rejected"
+          "legendFormat": "Rejected",
+          "instant": true
         }
       ]
     },

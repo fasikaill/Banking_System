@@ -8,7 +8,7 @@
   ],
   "timezone": "utc",
   "schemaVersion": 39,
-  "version": 6,
+  "version": 7,
   "refresh": "5s",
   "time": {
     "from": "now-15m",
@@ -83,7 +83,8 @@
       "targets": [
         {
           "expr": "max(probe_success{job=\"blackbox-http-api\"}) or vector(0)",
-          "legendFormat": "API HTTP"
+          "legendFormat": "API HTTP",
+          "instant": true
         }
       ]
     },
@@ -155,7 +156,8 @@
       "targets": [
         {
           "expr": "max(probe_success{job=\"blackbox-tcp-api\"}) or vector(0)",
-          "legendFormat": "API TCP"
+          "legendFormat": "API TCP",
+          "instant": true
         }
       ]
     },
@@ -219,7 +221,8 @@
       "targets": [
         {
           "expr": "sum(up{job=\"snmp-gns3-routers\"}) or vector(0)",
-          "legendFormat": "SNMP Up"
+          "legendFormat": "SNMP Up",
+          "instant": true
         }
       ]
     },
@@ -283,7 +286,8 @@
       "targets": [
         {
           "expr": "sum(probe_success{job=\"blackbox-icmp-branches\"}) or vector(0)",
-          "legendFormat": "ICMP Up"
+          "legendFormat": "ICMP Up",
+          "instant": true
         }
       ]
     },
@@ -347,7 +351,8 @@
       "targets": [
         {
           "expr": "sum(up{job=\"traffic-generator\"}) or vector(0)",
-          "legendFormat": "Clients Up"
+          "legendFormat": "Clients Up",
+          "instant": true
         }
       ]
     },
@@ -403,7 +408,8 @@
       "targets": [
         {
           "expr": "count(ALERTS{alertname=~\"BranchUnreachable|HighBranchLatency|SustainedPacketLoss\", alertstate=\"firing\"}) or vector(0)",
-          "legendFormat": "Firing"
+          "legendFormat": "Firing",
+          "instant": true
         }
       ]
     },
@@ -476,7 +482,8 @@
       "targets": [
         {
           "expr": "probe_success{job=\"blackbox-icmp-branches\"}",
-          "legendFormat": "{{branch_id}}"
+          "legendFormat": "{{branch_id}}",
+          "instant": true
         }
       ]
     },
@@ -549,7 +556,8 @@
       "targets": [
         {
           "expr": "up{job=\"snmp-gns3-routers\"}",
-          "legendFormat": "{{router}}"
+          "legendFormat": "{{router}}",
+          "instant": true
         }
       ]
     },
