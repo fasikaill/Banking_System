@@ -95,3 +95,34 @@ def test_device_metrics_avoid_unbounded_labels() -> None:
     forbidden = {"account_id", "transaction_id", "correlation_id", "customer_id"}
     assert forbidden.isdisjoint(set(TRAFFIC_GENERATOR_REQUESTS_TOTAL._labelnames))
     assert forbidden.isdisjoint(set(TRAFFIC_GENERATOR_DEVICE_REQUESTS_TOTAL._labelnames))
+
+
+def test_fleet_starts_paused_with_control_api_reachable() -> None:
+    devices = default_branch_devices("BR-01", default_rate=5.0, base_seed=123, bind_ips=False)
+    for d in devices:
+        d.enabled = False
+    fleet = BranchFleet(
+        branch_id="BR-01",
+        api_base_url="http://mock",
+        devices=devices,
+        accounts_per_branch=2,
+        transport_factory=_mock_transport,
+    )
+    server = start_control_server(fleet, host="127.0.0.1", port=0)
+    port = server.server_address[1]
+    fleet.start()
+    try:
+        health = httpx.get(f"http://127.0.0.1:{port}/health", timeout=3.0)
+        assert health.status_code == 200
+        st = httpx.get(f"http://127.0.0.1:{port}/status", timeout=3.0).json()
+        assert st["enabled_count"] == 0
+        assert st["total_attempts"] == 0
+
+        started = httpx.post(f"http://127.0.0.1:{port}/start", timeout=3.0).json()
+        assert started["enabled_count"] == 5
+        time.sleep(0.5)
+        st2 = httpx.get(f"http://127.0.0.1:{port}/status", timeout=3.0).json()
+        assert st2["total_attempts"] >= 1
+    finally:
+        fleet.stop()
+        server.shutdown()

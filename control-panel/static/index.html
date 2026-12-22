@@ -2,240 +2,542 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Banking Lab — Experiment Control Panel</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Banking Lab — Monitoring &amp; Experiment Console</title>
 <style>
   :root {
-    --bg: #0f141c; --panel: #171e29; --border: #2a3446; --text: #e6edf5;
-    --muted: #8b9bb4; --green: #2ea043; --red: #e5534b; --amber: #d29922; --blue: #388bfd;
+    --bg: #0b1017; --surface: #121923; --card: #161f2c; --card-2: #111822;
+    --border: #253144; --text: #e7eef7; --muted: #8fa0b8;
+    --green: #2ea043; --green-soft: rgba(46,160,67,.16); --green-txt: #56d364;
+    --amber: #d29922; --amber-soft: rgba(210,153,34,.16); --amber-txt: #e3b341;
+    --red: #e5534b; --red-soft: rgba(229,83,75,.16); --red-txt: #ff7b72;
+    --blue: #3b82f6; --blue-soft: rgba(59,130,246,.16); --blue-txt: #79b8ff;
+    --radius: 12px;
   }
-  * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
-  body { margin: 0; background: var(--bg); color: var(--text); padding: 18px; }
-  header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; }
-  h1 { margin: 0; font-size: 20px; }
-  h2 { margin: 0 0 10px 0; font-size: 14px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
-  .pill { padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: #232d3d; }
-  .pill.ok { background: rgba(46,160,67,.2); color: #56d364; }
-  .pill.warn { background: rgba(210,153,34,.2); color: #e3b341; }
-  .pill.bad { background: rgba(229,83,75,.2); color: #ff7b72; }
-  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 14px; margin-bottom: 14px; }
-  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 14px; }
-  button { background: #232d3d; color: var(--text); border: 1px solid var(--border); padding: 7px 12px; border-radius: 6px; cursor: pointer; font-size: 12px; font-weight: 600; }
-  button:hover { border-color: var(--blue); }
-  button.primary { background: var(--blue); border-color: var(--blue); color: #fff; }
-  button.danger { background: var(--red); border-color: var(--red); color: #fff; }
-  button.success { background: var(--green); border-color: var(--green); color: #fff; }
-  button.warn { background: var(--amber); border-color: var(--amber); color: #111; }
-  input, select { background: #0f141c; color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; font-size: 12px; }
+  * { box-sizing: border-box; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+  body { margin: 0; background: var(--bg); color: var(--text); padding: 16px 20px 36px; line-height: 1.4; }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  a.link-btn { color: var(--blue-txt); text-decoration: none; border: 1px solid var(--border); padding: 7px 11px; border-radius: 8px; font-size: 12px; font-weight: 600; background: var(--surface); }
+  a.link-btn:hover { border-color: var(--blue); }
+
+  header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 14px; padding-bottom: 12px; border-bottom: 1px solid var(--border); }
+  .brand h1 { margin: 0; font-size: 19px; letter-spacing: -.01em; }
+  .brand .sub { font-size: 12px; color: var(--muted); margin-top: 2px; display: flex; align-items: center; gap: 8px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; background: var(--green-txt); box-shadow: 0 0 8px var(--green-txt); }
+  .dot.err { background: var(--red-txt); box-shadow: 0 0 8px var(--red-txt); }
+  .hdr-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+
+  /* Health Strip */
+  .health-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(185px, 1fr)); gap: 10px; margin-bottom: 14px; }
+  .h-card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 11px 13px; border-left: 3px solid var(--muted); }
+  .h-card.ok { border-left-color: var(--green); }
+  .h-card.warn { border-left-color: var(--amber); }
+  .h-card.bad { border-left-color: var(--red); }
+  .h-label { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); display: flex; justify-content: space-between; }
+  .h-val { font-size: 15px; font-weight: 700; margin-top: 3px; }
+  .h-sub { font-size: 11px; color: var(--muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  /* Badges */
+  .badge { padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; display: inline-flex; align-items: center; gap: 4px; }
+  .badge.ok { background: var(--green-soft); color: var(--green-txt); }
+  .badge.warn { background: var(--amber-soft); color: var(--amber-txt); }
+  .badge.bad { background: var(--red-soft); color: var(--red-txt); }
+  .badge.info { background: var(--blue-soft); color: var(--blue-txt); }
+
+  /* Sections */
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px; }
+  .card-hd { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; gap: 8px; }
+  .card-hd h2 { margin: 0; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+  .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); gap: 12px; margin-bottom: 14px; }
+  .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 12px; margin-bottom: 14px; }
+
+  /* Active incidents */
+  .incident-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; }
+  .inc-card { background: var(--card-2); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; border-left: 3px solid var(--amber); }
+  .inc-card.critical, .inc-card.bad { border-left-color: var(--red); }
+  .ttl-bar { height: 4px; background: #1e293b; border-radius: 2px; overflow: hidden; margin-top: 7px; }
+  .ttl-fill { height: 100%; background: var(--amber); transition: width .8s linear; }
+  .inc-card.critical .ttl-fill { background: var(--red); }
+
+  /* Form & Buttons */
   .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
-  .branch-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 10px; }
-  .branch { background: #121822; border: 1px solid var(--border); border-radius: 8px; padding: 10px; }
-  .dev { display: flex; justify-content: space-between; align-items: center; font-size: 11px; padding: 4px 0; border-top: 1px solid #1e2633; }
-  .mono { font-family: ui-monospace, SFMono-Regular, monospace; }
-  #toast { position: fixed; bottom: 16px; right: 16px; background: #1f2937; border: 1px solid var(--blue); padding: 10px 14px; border-radius: 8px; font-size: 12px; display: none; }
-  table { width: 100%; border-collapse: collapse; font-size: 12px; }
-  th, td { text-align: left; padding: 5px 6px; border-bottom: 1px solid var(--border); }
+  .field { display: flex; flex-direction: column; gap: 3px; font-size: 11px; color: var(--muted); }
+  .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); gap: 8px; margin-bottom: 10px; }
+  input, select { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 7px; padding: 6px 8px; font-size: 12px; width: 100%; }
+  input:focus, select:focus { outline: none; border-color: var(--blue); }
+  button { background: #1f2a3c; color: var(--text); border: 1px solid var(--border); padding: 7px 11px; border-radius: 7px; cursor: pointer; font-size: 12px; font-weight: 600; transition: .15s; }
+  button:hover:not(:disabled) { border-color: var(--blue); background: #26344a; }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  button.primary { background: var(--blue); border-color: var(--blue); color: #fff; }
+  button.primary:hover:not(:disabled) { background: #2563eb; }
+  button.success { background: var(--green); border-color: var(--green); color: #fff; }
+  button.success:hover:not(:disabled) { background: #238636; }
+  button.warn { background: var(--amber); border-color: var(--amber); color: #111; }
+  button.danger { background: var(--red); border-color: var(--red); color: #fff; }
+  button.danger:hover:not(:disabled) { background: #cf3d35; }
+  button.sm { padding: 3px 8px; font-size: 11px; border-radius: 6px; }
+  button.restore-hero { padding: 8px 14px; font-size: 12.5px; box-shadow: 0 0 0 1px rgba(46,160,67,.4), 0 4px 14px rgba(46,160,67,.25); }
+
+  /* Warn callout */
+  .callout { font-size: 11.5px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--amber); background: var(--amber-soft); color: var(--amber-txt); margin-bottom: 8px; }
+  .callout.bad { border-color: var(--red); background: var(--red-soft); color: var(--red-txt); }
+  .callout.ok { border-color: var(--green); background: var(--green-soft); color: var(--green-txt); }
+
+  /* Branch cards */
+  .branch-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(265px, 1fr)); gap: 10px; }
+  .branch { background: var(--card-2); border: 1px solid var(--border); border-radius: 10px; padding: 10px; }
+  .branch.offline { border-color: rgba(229,83,75,.5); }
+  .dev-tbl { width: 100%; border-collapse: collapse; font-size: 11px; margin-top: 6px; }
+  .dev-tbl th { color: var(--muted); font-weight: 600; text-align: left; padding: 3px 2px; border-bottom: 1px solid var(--border); }
+  .dev-tbl td { padding: 4px 2px; border-bottom: 1px solid #1a2331; vertical-align: middle; }
+  .role-tag { font-size: 9.5px; padding: 1px 5px; border-radius: 4px; text-transform: uppercase; font-weight: 700; }
+  .role-tag.teller { background: var(--blue-soft); color: var(--blue-txt); }
+  .role-tag.atm { background: var(--amber-soft); color: var(--amber-txt); }
+
+  /* Timeline table */
+  .tbl-wrap { max-height: 280px; overflow-y: auto; }
+  table.clean { width: 100%; border-collapse: collapse; font-size: 12px; }
+  table.clean th { position: sticky; top: 0; background: var(--card); text-align: left; padding: 6px; border-bottom: 1px solid var(--border); color: var(--muted); font-size: 11px; text-transform: uppercase; }
+  table.clean td { padding: 6px; border-bottom: 1px solid #1d2636; vertical-align: top; }
+
+  #toasts { position: fixed; bottom: 16px; right: 16px; display: flex; flex-direction: column; gap: 8px; z-index: 99; max-width: 380px; }
+  .toast { background: #1a2433; border: 1px solid var(--border); border-left: 3px solid var(--blue); padding: 10px 13px; border-radius: 8px; font-size: 12px; box-shadow: 0 8px 24px rgba(0,0,0,.45); }
+  .toast.ok { border-left-color: var(--green); }
+  .toast.bad { border-left-color: var(--red); }
+  .toast.warn { border-left-color: var(--amber); }
 </style>
 </head>
 <body>
+
 <header>
-  <div>
-    <h1>5-Branch Banking Observability — Lab Control Panel</h1>
-    <div style="font-size:12px;color:var(--muted)">Local lab only (127.0.0.1:8090) &bull; All faults auto-restore on TTL expiry</div>
+  <div class="brand">
+    <h1>Banking Lab &mdash; Monitoring &amp; Experiment Console</h1>
+    <div class="sub">
+      <span id="liveDot" class="dot"></span>
+      <span id="liveMeta">Connecting to 127.0.0.1:8090&hellip;</span>
+      <span>&bull; 5 Branches &bull; 15 Tellers &bull; 10 ATMs &bull; Local Lab Only</span>
+    </div>
   </div>
-  <div class="row" style="margin:0">
-    <span id="promBadge" class="pill">Prometheus: --</span>
-    <span id="alertBadge" class="pill">Alerts: --</span>
-    <button class="success" onclick="post('/api/restore-all', {}, 'Restored normal operation')">Restore Normal Operation</button>
+  <div class="hdr-actions">
+    <a class="link-btn" href="http://127.0.0.1:3000" target="_blank" rel="noreferrer">Grafana</a>
+    <a class="link-btn" href="http://127.0.0.1:9090/alerts" target="_blank" rel="noreferrer">Prometheus Alerts</a>
+    <button id="restoreBtn" class="success restore-hero" onclick="action(this, '/api/restore-all', {}, 'All faults cleared and services restored')">Restore Normal Operation</button>
   </div>
 </header>
 
-<div class="grid">
-  <div class="card">
-    <h2>Global Traffic &amp; Surge Controls</h2>
-    <div class="row">
-      <button class="primary" onclick="post('/api/traffic/start-all', {}, 'Started all 5 branches')">Start All (25 devices)</button>
-      <button class="danger" onclick="post('/api/traffic/stop-all', {}, 'Stopped all 5 branches')">Stop All</button>
-      <button onclick="reconcile()">Verify DB Ledger</button>
-    </div>
-    <div class="row">
-      <label style="font-size:12px">Surge Target</label>
-      <select id="surgeBranch"><option>ALL</option><option>BR-01</option><option>BR-02</option><option>BR-03</option><option>BR-04</option><option>BR-05</option></select>
-      <label style="font-size:12px">Mult</label>
-      <input id="surgeMult" type="number" value="4" min="1" max="20" style="width:55px">
-      <label style="font-size:12px">Sec</label>
-      <input id="surgeDur" type="number" value="30" min="5" max="180" style="width:60px">
-      <button class="warn" onclick="triggerSurge()">Trigger Surge</button>
-    </div>
-    <div id="reconOut" class="mono" style="font-size:11px;color:var(--muted)">Ledger check not run yet.</div>
-  </div>
+<!-- System Health Strip -->
+<section class="health-strip">
+  <div id="hc-api" class="h-card"><div class="h-label"><span>Banking API</span><span id="hc-api-badge" class="badge info">--</span></div><div id="hc-api-val" class="h-val">--</div><div id="hc-api-sub" class="h-sub">&nbsp;</div></div>
+  <div id="hc-pg" class="h-card"><div class="h-label"><span>PostgreSQL</span><span id="hc-pg-badge" class="badge info">--</span></div><div id="hc-pg-val" class="h-val">--</div><div id="hc-pg-sub" class="h-sub">&nbsp;</div></div>
+  <div id="hc-prom" class="h-card"><div class="h-label"><span>Prometheus</span><span id="hc-prom-badge" class="badge info">--</span></div><div id="hc-prom-val" class="h-val">--</div><div id="hc-prom-sub" class="h-sub">&nbsp;</div></div>
+  <div id="hc-gns3" class="h-card"><div class="h-label"><span>GNS3 Lab</span><span id="hc-gns3-badge" class="badge info">--</span></div><div id="hc-gns3-val" class="h-val">--</div><div id="hc-gns3-sub" class="h-sub">&nbsp;</div></div>
+  <div id="hc-fleet" class="h-card"><div class="h-label"><span>Branch Fleet</span><span id="hc-fleet-badge" class="badge info">--</span></div><div id="hc-fleet-val" class="h-val">--</div><div id="hc-fleet-sub" class="h-sub">&nbsp;</div></div>
+</section>
 
-  <div class="card">
-    <h2>API Fault Injection (Pre-Commit Safe)</h2>
-    <div class="row">
-      <label style="font-size:12px">Branch</label>
-      <select id="apiBranch"><option value="">ALL</option><option>BR-01</option><option>BR-02</option><option>BR-03</option><option>BR-04</option><option>BR-05</option></select>
-      <label style="font-size:12px">Error %</label>
-      <input id="apiErr" type="number" value="60" min="0" max="100" style="width:60px">
-      <label style="font-size:12px">Status</label>
-      <select id="apiCode"><option>503</option><option>500</option><option>504</option></select>
+<!-- Active Incidents & Injected Faults -->
+<section class="card" style="margin-bottom:14px">
+  <div class="card-hd">
+    <h2>Active Incidents, Faults &amp; Prometheus Alerts</h2>
+    <span id="incSummary" class="badge ok">All Systems Normal</span>
+  </div>
+  <div id="incidentGrid" class="incident-grid">
+    <div style="font-size:12px;color:var(--muted)">No active alerts or injected faults.</div>
+  </div>
+</section>
+
+<!-- Fault Injection Controls -->
+<div class="grid-3">
+  <section class="card">
+    <div class="card-hd"><h2>1. API Fault Injection (Pre-Commit Safe)</h2><span id="apiFaultBadge" class="badge info">--</span></div>
+    <div id="apiFaultWarn" class="callout bad" style="display:none"></div>
+    <div class="fields">
+      <label class="field">Branch<select id="apiBranch"><option value="">ALL Branches</option><option>BR-01</option><option>BR-02</option><option>BR-03</option><option>BR-04</option><option>BR-05</option></select></label>
+      <label class="field">Error %<input id="apiErr" type="number" value="65" min="0" max="100"></label>
+      <label class="field">HTTP Code<select id="apiCode"><option>503</option><option>500</option><option>504</option></select></label>
+      <label class="field">Timeout %<input id="apiTo" type="number" value="0" min="0" max="100"></label>
+      <label class="field">Latency ms<input id="apiLat" type="number" value="0" min="0" max="10000"></label>
+      <label class="field">TTL (s)<input id="apiTtl" type="number" value="150" min="5" max="300"></label>
     </div>
     <div class="row">
-      <label style="font-size:12px">Timeout %</label>
-      <input id="apiTo" type="number" value="0" min="0" max="100" style="width:60px">
-      <label style="font-size:12px">Latency ms</label>
-      <input id="apiLat" type="number" value="0" min="0" max="10000" style="width:70px">
-      <label style="font-size:12px">TTL s</label>
-      <input id="apiTtl" type="number" value="150" min="5" max="300" style="width:60px">
-    </div>
-    <div class="row">
-      <button class="danger" onclick="injectApiFault()">Apply API Fault</button>
-      <button class="success" onclick="post('/api/faults/api/reset', {}, 'API faults cleared')">Clear API Fault</button>
+      <button id="apiApplyBtn" class="danger" onclick="injectApiFault(this)">Apply API Fault</button>
+      <button id="apiClearBtn" class="success" onclick="action(this, '/api/faults/api/reset', {}, 'API faults cleared')">Clear API Fault</button>
     </div>
     <div id="apiFaultStatus" class="mono" style="font-size:11px;color:var(--muted)">Normal</div>
-  </div>
+  </section>
 
-  <div class="card">
-    <h2>GNS3 Network Faults &amp; Service Outages</h2>
-    <div class="row">
-      <select id="netBranch"><option>BR-01</option><option>BR-02</option><option>BR-03</option><option>BR-04</option><option>BR-05</option></select>
-      <label style="font-size:12px">Delay ms</label><input id="netDelay" type="number" value="350" style="width:62px">
-      <label style="font-size:12px">Loss %</label><input id="netLoss" type="number" value="30" style="width:55px">
-      <label style="font-size:12px">TTL s</label><input id="netTtl" type="number" value="150" style="width:58px">
+  <section class="card">
+    <div class="card-hd"><h2>2. GNS3 Network Faults (WAN Links)</h2><span id="netFaultBadge" class="badge ok">Clean</span></div>
+    <div class="fields">
+      <label class="field">Branch<select id="netBranch"><option>BR-01</option><option>BR-02</option><option>BR-03</option><option>BR-04</option><option>BR-05</option></select></label>
+      <label class="field">Delay ms<input id="netDelay" type="number" value="175" min="0" max="2000"></label>
+      <label class="field">Jitter ms<input id="netJitter" type="number" value="10" min="0" max="500"></label>
+      <label class="field">Loss %<input id="netLoss" type="number" value="35" min="0" max="100"></label>
+      <label class="field">TTL (s)<input id="netTtl" type="number" value="150" min="10" max="300"></label>
     </div>
     <div class="row">
-      <button class="warn" onclick="netFault('latency')">Inject Latency</button>
-      <button class="warn" onclick="netFault('loss')">Inject Loss</button>
-      <button class="danger" onclick="netFault('disconnect')">Disconnect WAN</button>
-      <button class="success" onclick="netFault('restore')">Restore Link</button>
+      <button class="warn" onclick="netFault(this, 'latency')">Inject Latency</button>
+      <button class="warn" onclick="netFault(this, 'loss')">Inject Loss</button>
+      <button class="danger" onclick="netFault(this, 'disconnect')">Disconnect WAN</button>
+      <button class="success" onclick="netFault(this, 'restore')">Restore Link</button>
     </div>
-    <div class="row" style="margin-top:10px;border-top:1px solid var(--border);padding-top:10px">
-      <button class="danger" onclick="post('/api/faults/service/stop', {service:'api',ttl_seconds:120}, 'Stopped banking-api (auto-restart 120s)')">Stop API</button>
-      <button class="success" onclick="post('/api/faults/service/start', {service:'api'}, 'Started banking-api')">Start API</button>
-      <button class="danger" onclick="post('/api/faults/service/stop', {service:'postgres',ttl_seconds:120}, 'Stopped postgres (auto-restart 120s)')">Stop PostgreSQL</button>
-      <button class="success" onclick="post('/api/faults/service/start', {service:'postgres'}, 'Started postgres')">Start PostgreSQL</button>
+    <div style="font-size:11px;color:var(--muted)">Note: GNS3 delay is one-way (175 ms &approx; 350 ms RTT).</div>
+  </section>
+
+  <section class="card">
+    <div class="card-hd"><h2>3. Infrastructure Outages &amp; Integrity</h2><span id="svcFaultBadge" class="badge ok">Up</span></div>
+    <div class="fields" style="grid-template-columns: 1fr 1fr">
+      <label class="field">Auto-Start TTL (s)<input id="svcTtl" type="number" value="120" min="15" max="240"></label>
+      <label class="field">&nbsp;<button onclick="reconcile(this)" style="width:100%">Verify DB Ledger</button></label>
     </div>
-    <div id="infraFaultStatus" class="mono" style="font-size:11px;color:var(--muted)">No active network/service faults</div>
-  </div>
+    <div class="row">
+      <button class="danger" onclick="svcFault(this, 'api', 'stop')">Stop API</button>
+      <button class="success" onclick="svcFault(this, 'api', 'start')">Start API</button>
+      <button class="danger" onclick="svcFault(this, 'postgres', 'stop')">Stop PostgreSQL</button>
+      <button class="success" onclick="svcFault(this, 'postgres', 'start')">Start PostgreSQL</button>
+    </div>
+    <div id="reconOut" class="mono" style="font-size:11px;color:var(--muted)">Ledger audit not run yet.</div>
+  </section>
 </div>
 
-<div class="card" style="margin-bottom:14px">
-  <h2>Branches (3 Tellers + 2 ATMs per Branch)</h2>
+<!-- Global Traffic Controls -->
+<section class="card" style="margin-bottom:14px">
+  <div class="card-hd">
+    <h2>Branch Traffic &amp; 25-Device Controls (Starts Paused by Default)</h2>
+    <div class="row" style="margin:0">
+      <button class="primary" onclick="action(this, '/api/traffic/start-all', {}, 'Start signal sent to all 5 branches')">Start All (25)</button>
+      <button class="danger" onclick="action(this, '/api/traffic/stop-all', {}, 'Stop signal sent to all 5 branches')">Stop All</button>
+      <input id="globalRate" type="number" step="0.1" min="0" max="25" value="0.2" style="width:68px" title="Requests/s per device">
+      <button onclick="setGlobalRate(this)">Set Rate/Device</button>
+      <select id="surgeBranch" style="width:82px"><option>ALL</option><option>BR-01</option><option>BR-02</option><option>BR-03</option><option>BR-04</option><option>BR-05</option></select>
+      <input id="surgeMult" type="number" min="1" max="20" value="4" style="width:52px" title="Surge multiplier">
+      <input id="surgeDur" type="number" min="5" max="180" value="30" style="width:56px" title="Duration seconds">
+      <button class="warn" onclick="triggerSurge(this)">Trigger Surge</button>
+    </div>
+  </div>
   <div id="branches" class="branch-grid"></div>
+</section>
+
+<!-- Live Event & Alert Timeline -->
+<div class="grid-2">
+  <section class="card">
+    <div class="card-hd"><h2>Prometheus Alert Details</h2><span id="alertCountBadge" class="badge ok">0 active</span></div>
+    <div class="tbl-wrap">
+      <table class="clean">
+        <thead><tr><th>Alert</th><th>Target</th><th>State</th><th>Severity</th><th>Since (UTC)</th></tr></thead>
+        <tbody id="alertsBody"></tbody>
+      </table>
+    </div>
+  </section>
+  <section class="card">
+    <div class="card-hd"><h2>Live Control &amp; Incident Timeline</h2><span class="badge info">Auto 1.5s</span></div>
+    <div class="tbl-wrap">
+      <table class="clean">
+        <thead><tr><th>UTC</th><th>Type</th><th>Target</th><th>Detail</th></tr></thead>
+        <tbody id="eventsBody"></tbody>
+      </table>
+    </div>
+  </section>
 </div>
 
-<div class="grid">
-  <div class="card">
-    <h2>Active Prometheus Alerts</h2>
-    <table><thead><tr><th>Alert</th><th>Branch</th><th>State</th><th>Severity</th></tr></thead><tbody id="alertsBody"></tbody></table>
-  </div>
-  <div class="card">
-    <h2>Recent Control Events</h2>
-    <table><thead><tr><th>UTC</th><th>Kind</th><th>Target</th><th>Detail</th></tr></thead><tbody id="eventsBody"></tbody></table>
-  </div>
-</div>
+<div id="toasts"></div>
 
-<div id="toast"></div>
 <script>
-function toast(msg) {
-  const el = document.getElementById('toast');
-  el.textContent = msg; el.style.display = 'block';
-  setTimeout(() => el.style.display = 'none', 3200);
+const POLL_MS = 1500;
+let pollInFlight = false;
+let lastDevicesActive = 0;
+
+function esc(v) {
+  return String(v ?? '').replace(/[&<>"']/g, s => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[s]));
 }
-async function post(url, body, okMsg) {
+
+function toast(msg, kind='info') {
+  const wrap = document.getElementById('toasts');
+  const el = document.createElement('div');
+  el.className = `toast ${kind}`;
+  el.textContent = msg;
+  wrap.appendChild(el);
+  setTimeout(() => el.remove(), 4200);
+}
+
+async function action(btn, url, body, okMsg) {
+  if (btn) btn.disabled = true;
   try {
-    const r = await fetch(url, { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body || {}) });
-    const data = await r.json();
-    if (!r.ok) { toast('Error: ' + (data.detail || r.status)); return; }
-    if (okMsg) toast(okMsg);
-    refresh();
+    const r = await fetch(url, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(body || {})
+    });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      toast(data.detail || `Request failed (${r.status})`, 'bad');
+      return null;
+    }
+    if (okMsg) toast(okMsg, 'ok');
+    poll();
     return data;
-  } catch (e) { toast('Request failed: ' + e); }
+  } catch (e) {
+    toast(`Network error: ${e.message || e}`, 'bad');
+    return null;
+  } finally {
+    if (btn) btn.disabled = false;
+  }
 }
-function triggerSurge() {
-  post('/api/traffic/surge', {
+
+function setGlobalRate(btn) {
+  const rate = parseFloat(document.getElementById('globalRate').value);
+  if (isNaN(rate) || rate < 0 || rate > 25) return toast('Rate must be between 0 and 25 req/s', 'warn');
+  action(btn, '/api/traffic/rate-all', {rate_per_sec: rate}, `Set ${rate}/s per device across all branches`);
+}
+
+function setBranchRate(btn, bid) {
+  const rate = parseFloat(document.getElementById(`rate-${bid}`).value);
+  if (isNaN(rate) || rate < 0 || rate > 25) return toast('Rate must be between 0 and 25 req/s', 'warn');
+  action(btn, `/api/traffic/branch/${bid}/rate`, {rate_per_sec: rate}, `Set ${bid} to ${rate}/s per device`);
+}
+
+function triggerSurge(btn) {
+  const mult = parseFloat(document.getElementById('surgeMult').value);
+  const dur = parseFloat(document.getElementById('surgeDur').value);
+  if (isNaN(mult) || mult < 1 || mult > 20) return toast('Multiplier must be 1–20', 'warn');
+  if (isNaN(dur) || dur < 5 || dur > 180) return toast('Duration must be 5–180s', 'warn');
+  action(btn, '/api/traffic/surge', {
     branch_id: document.getElementById('surgeBranch').value,
-    multiplier: parseFloat(document.getElementById('surgeMult').value),
-    duration_seconds: parseFloat(document.getElementById('surgeDur').value)
-  }, 'Surge triggered');
+    multiplier: mult, duration_seconds: dur
+  }, `Triggered ${mult}x surge for ${dur}s`);
 }
-function injectApiFault() {
-  const br = document.getElementById('apiBranch').value;
-  post('/api/faults/api', {
-    branch_filter: br || null,
-    error_rate: parseFloat(document.getElementById('apiErr').value) / 100.0,
+
+function injectApiFault(btn) {
+  const errPct = parseFloat(document.getElementById('apiErr').value) || 0;
+  const toPct = parseFloat(document.getElementById('apiTo').value) || 0;
+  const lat = parseInt(document.getElementById('apiLat').value, 10) || 0;
+  const ttl = parseFloat(document.getElementById('apiTtl').value) || 150;
+  if (errPct <= 0 && toPct <= 0 && lat <= 0) {
+    return toast('Set Error %, Timeout %, or Latency ms > 0', 'warn');
+  }
+  action(btn, '/api/faults/api', {
+    branch_filter: document.getElementById('apiBranch').value || null,
+    error_rate: Math.min(1, Math.max(0, errPct / 100)),
     error_status: parseInt(document.getElementById('apiCode').value, 10),
-    timeout_rate: parseFloat(document.getElementById('apiTo').value) / 100.0,
-    latency_ms: parseInt(document.getElementById('apiLat').value, 10),
-    ttl_seconds: parseFloat(document.getElementById('apiTtl').value)
-  }, 'API fault applied');
+    timeout_rate: Math.min(1, Math.max(0, toPct / 100)),
+    latency_ms: lat,
+    ttl_seconds: Math.min(300, Math.max(5, ttl))
+  }, lastDevicesActive > 0
+    ? 'API fault injected (pre-commit safe)'
+    : 'API fault armed — start branch traffic so requests trigger 5xx metrics in Grafana!');
 }
-function netFault(action) {
-  post('/api/faults/network', {
-    branch_id: document.getElementById('netBranch').value,
-    action,
-    delay_ms: parseInt(document.getElementById('netDelay').value, 10),
-    packet_loss_pct: parseInt(document.getElementById('netLoss').value, 10),
-    ttl_seconds: parseFloat(document.getElementById('netTtl').value)
-  }, `Network ${action} sent`);
+
+function netFault(btn, kind) {
+  const bid = document.getElementById('netBranch').value;
+  action(btn, '/api/faults/network', {
+    branch_id: bid, action: kind,
+    delay_ms: parseInt(document.getElementById('netDelay').value, 10) || 175,
+    jitter_ms: parseInt(document.getElementById('netJitter').value, 10) || 10,
+    packet_loss_pct: parseInt(document.getElementById('netLoss').value, 10) || 35,
+    ttl_seconds: parseFloat(document.getElementById('netTtl').value) || 150
+  }, kind === 'restore' ? `Restored ${bid} WAN link` : `Injected ${kind} on ${bid}`);
 }
-async function reconcile() {
+
+function svcFault(btn, service, op) {
+  const ttl = parseFloat(document.getElementById('svcTtl').value) || 120;
+  action(btn, `/api/faults/service/${op}`, {service, ttl_seconds: ttl},
+    op === 'stop' ? `Stopped ${service} (auto-start in ${ttl}s)` : `Started ${service}`);
+}
+
+async function reconcile(btn) {
   const out = document.getElementById('reconOut');
-  out.textContent = 'Running SQL ledger audit...';
-  const d = await post('/api/reconcile', {}, 'Ledger reconciliation complete');
-  if (d) out.textContent = `balanced=${d.balanced} accts=${d.total_accounts} neg=${d.negative_balances} total=${d.total_balance} unbal_xfer=${d.unbalanced_transfers} mismatch=${d.account_balance_mismatches}`;
+  out.textContent = 'Running double-entry SQL audit…';
+  const d = await action(btn, '/api/reconcile', {}, 'Ledger reconciliation complete');
+  if (d) {
+    out.className = 'callout ' + (d.balanced ? 'ok' : 'bad');
+    out.textContent = `balanced=${d.balanced} | accounts=${d.total_accounts} | neg=${d.negative_balances} | total=${d.total_balance} | unbal_xfer=${d.unbalanced_transfers} | mismatch=${d.account_balance_mismatches}`;
+  } else {
+    out.className = 'callout bad';
+    out.textContent = 'Reconciliation failed — verify PostgreSQL is running.';
+  }
 }
-async function refresh() {
-  try {
-    const r = await fetch('/api/overview');
-    const d = await r.json();
-    const pb = document.getElementById('promBadge');
-    pb.textContent = `Targets: ${d.prometheus.targets_up}/${d.prometheus.targets_total}`;
-    pb.className = 'pill ' + (d.prometheus.targets_up === d.prometheus.targets_total && d.prometheus.targets_total > 0 ? 'ok' : 'warn');
-    const ab = document.getElementById('alertBadge');
-    const firing = d.prometheus.alerts.filter(a => a.state === 'firing').length;
-    ab.textContent = `Alerts: ${firing} firing`;
-    ab.className = 'pill ' + (firing > 0 ? 'bad' : 'ok');
 
-    const af = d.api_faults;
-    document.getElementById('apiFaultStatus').textContent = af.available && af.enabled
-      ? `ACTIVE (${af.branch_filter || 'ALL'}): err=${Math.round(af.error_rate*100)}% (${af.error_status}) to=${Math.round(af.timeout_rate*100)}% lat=${af.latency_ms}ms rem=${af.remaining_seconds}s`
-      : 'Normal (no injected API fault)';
+function setCard(prefix, state, badgeTxt, valTxt, subTxt) {
+  document.getElementById(`hc-${prefix}`).className = `h-card ${state}`;
+  const b = document.getElementById(`hc-${prefix}-badge`);
+  b.className = `badge ${state}`; b.textContent = badgeTxt;
+  document.getElementById(`hc-${prefix}-val`).textContent = valTxt;
+  document.getElementById(`hc-${prefix}-sub`).textContent = subTxt;
+}
 
-    const parts = [];
-    for (const [b, m] of Object.entries(d.network_faults)) parts.push(`${b}: ${m.detail} (${m.remaining_seconds}s)`);
-    for (const [s, m] of Object.entries(d.service_faults)) parts.push(`svc ${s}: STOPPED (${m.remaining_seconds}s)`);
-    document.getElementById('infraFaultStatus').textContent = parts.length ? parts.join(' | ') : 'No active network/service faults';
+function render(d) {
+  const sh = d.system_health;
+  document.getElementById('liveDot').className = 'dot';
+  document.getElementById('liveMeta').textContent = `Updated ${d.timestamp_utc.slice(11,19)} UTC`;
 
-    const bg = document.getElementById('branches');
-    bg.innerHTML = Object.entries(d.branches).map(([bid, info]) => {
-      if (!info.online) return `<div class="branch"><div class="row" style="justify-content:space-between"><strong>${bid}</strong><span class="pill bad">offline</span></div></div>`;
-      const s = info.data;
-      const devs = s.devices.map(dev => `<div class="dev">
-        <span><span class="mono">${dev.device_id}</span> (${dev.role})</span>
-        <span>${dev.completed}/${dev.rejected}/${dev.network_errors} &bull; ${dev.rate_per_sec}/s</span>
-        <button style="padding:2px 6px;font-size:10px" onclick="post('/api/traffic/device',{branch_id:'${bid}',device_id:'${dev.device_id}',enabled:${!dev.enabled}},'Toggled ${dev.device_id}')">${dev.enabled ? 'Pause' : 'Run'}</button>
-      </div>`).join('');
-      return `<div class="branch">
-        <div class="row" style="justify-content:space-between"><strong>${bid}</strong><span class="pill ${s.enabled_count>0?'ok':'warn'}">${s.enabled_count}/${s.device_count} &bull; ${s.total_rate_target}/s</span></div>
-        <div class="row">
-          <button onclick="post('/api/traffic/branch/${bid}/start',{},'Started ${bid}')">Start</button>
-          <button onclick="post('/api/traffic/branch/${bid}/stop',{},'Stopped ${bid}')">Stop</button>
-          <button onclick="post('/api/traffic/branch/${bid}/rate',{rate_per_sec:0.2},'Low rate ${bid}')">0.2/s</button>
-          <button onclick="post('/api/traffic/branch/${bid}/rate',{rate_per_sec:1.0},'1.0/s ${bid}')">1.0/s</button>
-        </div>
-        ${devs}
+  // Health strip
+  const api = sh.api, af = d.api_faults;
+  setCard('api', api.ready ? (af.available ? 'ok' : 'warn') : 'bad',
+    api.ready ? 'READY' : 'DOWN',
+    api.ready ? 'HTTP 200' : (api.status || 'Unreachable'),
+    af.available ? (af.enabled ? 'Fault Active' : 'Fault API Ready') : (af.state === 'disabled' ? 'Fault API 404 (use gns3 overlay)' : (api.error || 'Fault API offline'))
+  );
+
+  const pg = sh.postgres;
+  setCard('pg', pg.online && pg.pg_up !== false ? 'ok' : 'bad',
+    pg.online ? 'UP' : 'DOWN',
+    pg.online ? 'Healthy' : 'Unavailable',
+    pg.pg_up === true ? 'pg_up = 1' : (pg.pg_up === false ? 'pg_up = 0 (firing)' : (pg.error || 'Checking exporter…'))
+  );
+
+  const pr = sh.prometheus;
+  const firingCount = pr.alerts.filter(a => a.state === 'firing').length;
+  setCard('prom', !pr.online ? 'bad' : (!pr.gns3_jobs_present || pr.targets_up < pr.targets_total ? 'warn' : 'ok'),
+    pr.online ? (firingCount ? `${firingCount} FIRING` : 'OK') : 'DOWN',
+    pr.online ? `${pr.targets_up}/${pr.targets_total} targets` : 'Unreachable',
+    pr.gns3_jobs_present ? 'GNS3 ICMP & SNMP jobs active' : (pr.error || 'Missing GNS3 overlay jobs!')
+  );
+
+  const g = sh.gns3;
+  setCard('gns3', g.online && g.vm_connected && g.project_found && g.project_status === 'opened' ? 'ok' : (g.online ? 'warn' : 'bad'),
+    g.online ? (g.project_status || 'NO PROJ').toUpperCase() : 'DOWN',
+    g.project_name || 'GNS3',
+    g.online ? (g.vm_connected ? 'VM compute connected' : 'VM disconnected') : (g.error || 'Offline')
+  );
+
+  const fl = sh.fleet;
+  lastDevicesActive = fl.devices_active;
+  setCard('fleet', fl.branches_online === 5 ? (fl.devices_active > 0 ? 'ok' : 'info') : (fl.branches_online > 0 ? 'warn' : 'bad'),
+    `${fl.branches_online}/${fl.branches_total} UP`,
+    `${fl.devices_active}/${fl.devices_total || 25} active`,
+    fl.branches_online === 5 ? (fl.devices_active ? 'Generating traffic' : 'Control ready (paused)') : 'Branch control port 9106 unreachable'
+  );
+
+  // API fault panel state
+  const afWarn = document.getElementById('apiFaultWarn');
+  const afBadge = document.getElementById('apiFaultBadge');
+  const afBtn = document.getElementById('apiApplyBtn');
+  const afClr = document.getElementById('apiClearBtn');
+  if (!af.available) {
+    afWarn.style.display = 'block';
+    afWarn.textContent = af.error || 'Fault API unavailable.';
+    afBadge.className = 'badge bad'; afBadge.textContent = (af.state || 'OFF').toUpperCase();
+    afBtn.disabled = true; afClr.disabled = true;
+  } else if (fl.devices_active === 0) {
+    afWarn.style.display = 'block';
+    afWarn.textContent = af.enabled
+      ? 'Branch traffic is paused (0/25 active). Health checks & /metrics are exempt from fault injection — click Start All Traffic so 5xx errors and alerts appear in Grafana.'
+      : 'Note: 0/25 branch devices are currently active. Start All Traffic before testing API faults so requests hit the fault middleware.';
+    afBtn.disabled = false; afClr.disabled = false;
+    afBadge.className = 'badge ' + (af.enabled ? 'warn' : 'ok');
+    afBadge.textContent = af.enabled ? 'ARMED (0 TX)' : 'Normal';
+  } else {
+    afWarn.style.display = 'none';
+    afBtn.disabled = false; afClr.disabled = false;
+    afBadge.className = 'badge ' + (af.enabled ? 'bad' : 'ok');
+    afBadge.textContent = af.enabled ? 'ACTIVE' : 'Normal';
+  }
+  document.getElementById('apiFaultStatus').textContent = af.available && af.enabled
+    ? `${af.branch_filter || 'ALL'}: err=${Math.round(af.error_rate*100)}% (${af.error_status}) to=${Math.round(af.timeout_rate*100)}% lat=${af.latency_ms}ms | TTL ${af.remaining_seconds}s`
+    : (af.available ? 'Ready — no active API faults.' : 'Disabled / unreachable.');
+
+  const netKeys = Object.keys(d.network_faults);
+  const svcKeys = Object.keys(d.service_faults);
+  document.getElementById('netFaultBadge').className = 'badge ' + (netKeys.length ? 'warn' : 'ok');
+  document.getElementById('netFaultBadge').textContent = netKeys.length ? `${netKeys.length} Active` : 'Clean';
+  document.getElementById('svcFaultBadge').className = 'badge ' + (svcKeys.length ? 'bad' : 'ok');
+  document.getElementById('svcFaultBadge').textContent = svcKeys.length ? `${svcKeys.length} Stopped` : 'Up';
+
+  // Active incidents / fault cards
+  const cards = [];
+  if (af.available && af.enabled) {
+    const pct = af.ttl_seconds ? Math.max(0, Math.min(100, (af.remaining_seconds / af.ttl_seconds) * 100)) : 0;
+    cards.push(`<div class="inc-card bad"><div class="row" style="justify-content:space-between;margin:0"><strong>API Fault (${esc(af.branch_filter || 'ALL')})</strong><span class="badge bad">INJECTED</span></div>
+      <div style="font-size:11.5px;margin-top:4px">err=${Math.round(af.error_rate*100)}% HTTP ${af.error_status} &bull; timeout=${Math.round(af.timeout_rate*100)}% &bull; lat=${af.latency_ms}ms</div>
+      <div class="row" style="justify-content:space-between;margin:6px 0 0"><span class="mono" style="font-size:11px;color:var(--muted)">TTL ${af.remaining_seconds}s</span><button class="sm success" onclick="action(this,'/api/faults/api/reset',{},'API fault cleared')">Clear</button></div>
+      <div class="ttl-bar"><div class="ttl-fill" style="width:${pct}%"></div></div></div>`);
+  }
+  for (const [b, m] of Object.entries(d.network_faults)) {
+    const pct = m.ttl_seconds ? Math.max(0, Math.min(100, (m.remaining_seconds / m.ttl_seconds) * 100)) : 0;
+    cards.push(`<div class="inc-card ${m.action==='disconnect'?'critical':''}"><div class="row" style="justify-content:space-between;margin:0"><strong>WAN ${esc(b)} (${esc(m.action)})</strong><span class="badge warn">TTL ${m.remaining_seconds}s</span></div>
+      <div style="font-size:11.5px;margin-top:4px">${esc(m.detail)}</div>
+      <div class="row" style="justify-content:space-between;margin:6px 0 0"><span class="mono" style="font-size:10.5px;color:var(--muted)">${esc((m.started_utc||'').slice(11,19))} UTC</span><button class="sm success" onclick="action(this,'/api/faults/network',{branch_id:'${esc(b)}',action:'restore'},'Restored ${esc(b)}')">Restore</button></div>
+      <div class="ttl-bar"><div class="ttl-fill" style="width:${pct}%"></div></div></div>`);
+  }
+  for (const [s, m] of Object.entries(d.service_faults)) {
+    const pct = m.ttl_seconds ? Math.max(0, Math.min(100, (m.remaining_seconds / m.ttl_seconds) * 100)) : 0;
+    cards.push(`<div class="inc-card critical"><div class="row" style="justify-content:space-between;margin:0"><strong>Service ${esc(s)} STOPPED</strong><span class="badge bad">TTL ${m.remaining_seconds}s</span></div>
+      <div class="row" style="justify-content:space-between;margin:6px 0 0"><span class="mono" style="font-size:10.5px;color:var(--muted)">${esc((m.started_utc||'').slice(11,19))} UTC</span><button class="sm success" onclick="action(this,'/api/faults/service/start',{service:'${esc(s)}'},'Started ${esc(s)}')">Start</button></div>
+      <div class="ttl-bar"><div class="ttl-fill" style="width:${pct}%"></div></div></div>`);
+  }
+  for (const a of pr.alerts) {
+    cards.push(`<div class="inc-card ${a.severity==='critical'?'critical':''}"><div class="row" style="justify-content:space-between;margin:0"><strong>${esc(a.alertname)}</strong><span class="badge ${a.state==='firing'?'bad':'warn'}">${esc(a.state).toUpperCase()}</span></div>
+      <div style="font-size:11.5px;margin-top:4px">${esc(a.branch_id)} &bull; ${esc(a.service || a.domain)} &bull; ${esc(a.summary)}</div>
+      <div class="mono" style="font-size:10.5px;color:var(--muted);margin-top:4px">activeAt: ${esc((a.active_at||'').slice(11,19))} UTC</div></div>`);
+  }
+  document.getElementById('incidentGrid').innerHTML = cards.length ? cards.join('') : '<div style="font-size:12px;color:var(--muted)">No active alerts or injected faults — all systems operating normally.</div>';
+  const incSum = document.getElementById('incSummary');
+  incSum.className = 'badge ' + (cards.length ? (firingCount ? 'bad' : 'warn') : 'ok');
+  incSum.textContent = cards.length ? `${cards.length} Active` : 'All Systems Normal';
+
+  // Branches
+  const bg = document.getElementById('branches');
+  bg.innerHTML = Object.entries(d.branches).map(([bid, info]) => {
+    if (!info.online) {
+      return `<div class="branch offline">
+        <div class="row" style="justify-content:space-between;margin-bottom:6px"><strong>${esc(bid)}</strong><span class="badge bad">OFFLINE</span></div>
+        <div class="callout bad" style="margin:0;font-size:11px">${esc(info.error || 'Control port 9106 unreachable')}</div>
       </div>`;
-    }).join('');
+    }
+    const s = info.data;
+    const rows = s.devices.map(dev => `<tr>
+      <td><span class="mono">${esc(dev.device_id)}</span> <span class="role-tag ${dev.role}">${esc(dev.role)}</span></td>
+      <td class="mono">${dev.completed}/${dev.rejected}/${dev.network_errors}</td>
+      <td class="mono">${dev.avg_ms}ms</td>
+      <td style="text-align:right"><button class="sm ${dev.enabled?'warn':'primary'}" onclick="action(this,'/api/traffic/device',{branch_id:'${esc(bid)}',device_id:'${esc(dev.device_id)}',enabled:${!dev.enabled}},'Toggled ${esc(dev.device_id)}')">${dev.enabled?'Pause':'Run'}</button></td>
+    </tr>`).join('');
+    return `<div class="branch">
+      <div class="row" style="justify-content:space-between;margin-bottom:6px">
+        <strong>${esc(bid)}</strong>
+        <span class="badge ${s.enabled_count>0?'ok':'info'}">${s.enabled_count}/${s.device_count} &bull; ${s.total_rate_target}/s${s.surge_remaining_seconds>0?` &bull; SURGE ${s.surge_remaining_seconds}s`:''}</span>
+      </div>
+      <div class="row" style="margin-bottom:4px">
+        <button class="sm primary" onclick="action(this,'/api/traffic/branch/${esc(bid)}/start',{},'Started ${esc(bid)}')">Start</button>
+        <button class="sm danger" onclick="action(this,'/api/traffic/branch/${esc(bid)}/stop',{},'Paused ${esc(bid)}')">Stop</button>
+        <input id="rate-${esc(bid)}" type="number" step="0.1" min="0" max="25" value="${s.devices[0]?.baseline_rate_per_sec ?? 0.2}" style="width:54px;padding:3px 5px">
+        <button class="sm" onclick="setBranchRate(this,'${esc(bid)}')">Rate</button>
+      </div>
+      <table class="dev-tbl">
+        <thead><tr><th>Device</th><th>C/R/N</th><th>Avg</th><th style="text-align:right">Ctrl</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
+    </div>`;
+  }).join('');
 
-    document.getElementById('alertsBody').innerHTML = d.prometheus.alerts.length
-      ? d.prometheus.alerts.map(a => `<tr><td>${a.alertname}</td><td>${a.branch_id}</td><td>${a.state}</td><td>${a.severity}</td></tr>`).join('')
-      : '<tr><td colspan="4" style="color:var(--muted)">No active alerts</td></tr>';
+  // Alerts table
+  document.getElementById('alertCountBadge').className = 'badge ' + (pr.alerts.length ? (firingCount ? 'bad' : 'warn') : 'ok');
+  document.getElementById('alertCountBadge').textContent = `${pr.alerts.length} active`;
+  document.getElementById('alertsBody').innerHTML = pr.alerts.length
+    ? pr.alerts.map(a => `<tr><td><strong>${esc(a.alertname)}</strong></td><td>${esc(a.branch_id)} ${esc(a.service)}</td><td><span class="badge ${a.state==='firing'?'bad':'warn'}">${esc(a.state)}</span></td><td>${esc(a.severity)}</td><td class="mono">${esc((a.active_at||'').slice(11,19))}</td></tr>`).join('')
+    : '<tr><td colspan="5" style="color:var(--muted)">No firing or pending alerts.</td></tr>';
 
-    document.getElementById('eventsBody').innerHTML = d.events.map(e => `<tr><td class="mono">${e.timestamp.slice(11,19)}</td><td>${e.kind}</td><td>${e.target}</td><td>${e.detail}</td></tr>`).join('');
-  } catch (e) { console.error(e); }
+  // Events timeline
+  document.getElementById('eventsBody').innerHTML = d.events.length
+    ? d.events.map(e => `<tr><td class="mono">${esc((e.timestamp||'').slice(11,19))}</td><td><span class="badge ${e.level==='error'?'bad':e.level==='warn'?'warn':e.level==='ok'?'ok':'info'}">${esc(e.kind)}</span></td><td>${esc(e.target)}</td><td>${esc(e.detail)}</td></tr>`).join('')
+    : '<tr><td colspan="4" style="color:var(--muted)">No control events recorded yet.</td></tr>';
 }
-refresh();
-setInterval(refresh, 3000);
+
+async function poll() {
+  if (pollInFlight) return;
+  pollInFlight = true;
+  try {
+    const r = await fetch('/api/overview', {cache: 'no-store'});
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    render(await r.json());
+  } catch (e) {
+    document.getElementById('liveDot').className = 'dot err';
+    document.getElementById('liveMeta').textContent = `Control Panel error: ${e.message}`;
+  } finally {
+    pollInFlight = false;
+  }
+}
+
+poll();
+setInterval(poll, POLL_MS);
 </script>
 </body>
 </html>

@@ -1,7 +1,10 @@
-.PHONY: up down down-volumes ps logs migrate seed test lint smoke
+.PHONY: up up-gns3 down down-volumes ps logs migrate seed test lint smoke
 
 up:
 	docker compose up --build -d
+
+up-gns3:
+	docker compose -f docker-compose.yml -f docker-compose.gns3.yml up --build -d --wait
 
 down:
 	docker compose down

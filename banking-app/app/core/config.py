@@ -25,8 +25,8 @@ class Settings(BaseSettings):
         default="postgresql+psycopg://banking_app:change_me@postgres:5432/banking_lab",
         alias="DATABASE_URL",
     )
-    db_pool_size: int = Field(default=5, ge=1, le=50, alias="DB_POOL_SIZE")
-    db_max_overflow: int = Field(default=10, ge=0, le=50, alias="DB_MAX_OVERFLOW")
+    db_pool_size: int = Field(default=8, ge=1, le=50, alias="DB_POOL_SIZE")
+    db_max_overflow: int = Field(default=12, ge=0, le=50, alias="DB_MAX_OVERFLOW")
     db_connect_max_retries: int = Field(default=15, ge=1, le=60, alias="DB_CONNECT_MAX_RETRIES")
     db_connect_retry_delay_seconds: float = Field(
         default=2.0, ge=0.1, le=30.0, alias="DB_CONNECT_RETRY_DELAY_SECONDS"

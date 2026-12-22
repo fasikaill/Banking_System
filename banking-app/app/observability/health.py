@@ -16,7 +16,7 @@ router = APIRouter(tags=["observability"])
 
 
 @router.get("/health/live", response_model=LivenessResponse, status_code=status.HTTP_200_OK)
-def health_live() -> LivenessResponse:
+async def health_live() -> LivenessResponse:
     """Process liveness check."""
     settings = get_settings()
     return LivenessResponse(
@@ -50,6 +50,6 @@ def health_ready(response: Response, db: Session = Depends(get_db)) -> Readiness
 
 
 @router.get("/metrics")
-def prometheus_metrics() -> Response:
+async def prometheus_metrics() -> Response:
     """Expose Prometheus metrics in text exposition format."""
     return Response(content=generate_latest(), media_type=CONTENT_TYPE_LATEST)

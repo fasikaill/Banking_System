@@ -186,6 +186,7 @@ class BranchFleet:
         self.accounts_per_branch = accounts_per_branch
         self._transport_factory = transport_factory
         self._run_id = uuid.uuid4().hex[:8]
+        self._started_at_utc = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
         self._stop_event = threading.Event()
         self._threads: list[threading.Thread] = []
         self._pool_lock = threading.Lock()
@@ -221,7 +222,7 @@ class BranchFleet:
                         "full_name": f"Fleet {self.branch_id} Account {idx + 1}",
                         "branch_id": self.branch_id,
                         "currency": "ETB",
-                        "initial_balance": "1200.00",
+                        "initial_balance": "50000.00",
                     },
                     headers={
                         "X-Correlation-ID": (
@@ -425,6 +426,16 @@ class BranchFleet:
         self._stop_event.clear()
         TRAFFIC_GENERATOR_ACTIVE.set(1)
         for device in self.devices.values():
+            TRAFFIC_GENERATOR_DEVICE_ACTIVE.labels(
+                branch_id=device.branch_id,
+                device_id=device.device_id,
+                channel=device.channel,
+            ).set(1 if device.enabled and device.rate_per_sec > 0 else 0)
+            TRAFFIC_GENERATOR_DEVICE_RATE_TARGET.labels(
+                branch_id=device.branch_id,
+                device_id=device.device_id,
+                channel=device.channel,
+            ).set(device.rate_per_sec if device.enabled else 0.0)
             t = threading.Thread(
                 target=self._device_loop,
                 args=(device,),
@@ -502,6 +513,8 @@ class BranchFleet:
         devs = [d.snapshot() for d in self.devices.values()]
         return {
             "branch_id": self.branch_id,
+            "healthy": True,
+            "started_at_utc": self._started_at_utc,
             "run_id": self._run_id,
             "api_base_url": self.api_base_url,
             "device_count": len(devs),
@@ -596,7 +609,10 @@ def start_control_server(
             else:
                 self._send_json(404, {"error": "not_found"})
 
-    server = ThreadingHTTPServer((host, port), Handler)
+    class _ReusableServer(ThreadingHTTPServer):
+        allow_reuse_address = True
+
+    server = _ReusableServer((host, port), Handler)
     thread = threading.Thread(
         target=server.serve_forever, name=f"ctrl-{fleet.branch_id}", daemon=True
     )

@@ -24,6 +24,9 @@ def build_engine(settings: Settings | None = None) -> Engine:
     if not cfg.database_url.startswith("sqlite"):
         kwargs["pool_size"] = cfg.db_pool_size
         kwargs["max_overflow"] = cfg.db_max_overflow
+        kwargs["pool_timeout"] = 5
+        kwargs["pool_recycle"] = 300
+        kwargs["connect_args"] = {"options": "-c idle_in_transaction_session_timeout=15000"}
     return create_engine(cfg.database_url, **kwargs)
 
 

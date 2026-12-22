@@ -7,6 +7,7 @@ import random
 import re
 import time
 import uuid
+import weakref
 
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
@@ -34,6 +35,26 @@ _TX_PATH_TO_TYPE = {
     "/api/v1/transactions/transfer": "TRANSFER",
 }
 _FAULT_EXEMPT_PREFIXES = ("/health/", "/metrics", "/admin/faults", "/docs", "/openapi.json")
+_API_DB_SEMAPHORES: weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Semaphore] = (
+    weakref.WeakKeyDictionary()
+)
+
+
+def _get_api_db_semaphore() -> asyncio.Semaphore:
+    """Bound concurrent /api/v1/ DB calls below SQLAlchemy pool and AnyIO thread limits.
+
+    Prevents FastAPI sync `yield` dependency teardown (`db.close()`) from starving
+    behind blocked `QueuePool._do_get()` waiters under heavy burst traffic.
+    """
+    loop = asyncio.get_running_loop()
+    sem = _API_DB_SEMAPHORES.get(loop)
+    if sem is None:
+        settings = get_settings()
+        pool_total = settings.db_pool_size + settings.db_max_overflow
+        limit = max(1, min(12, pool_total - 4))
+        sem = asyncio.Semaphore(limit)
+        _API_DB_SEMAPHORES[loop] = sem
+    return sem
 
 
 def _extract_or_generate_correlation_id(request: Request) -> str:
@@ -197,7 +218,11 @@ class ObservabilityMiddleware(BaseHTTPMiddleware):
                 status_code = fault_response.status_code
                 return fault_response
 
-            response = await call_next(request)
+            if request.url.path.startswith("/api/v1/"):
+                async with _get_api_db_semaphore():
+                    response = await call_next(request)
+            else:
+                response = await call_next(request)
             status_code = response.status_code
         except Exception:
             duration_seconds = time.perf_counter() - start

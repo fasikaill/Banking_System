@@ -106,12 +106,16 @@ def plan(args) -> tuple[list[dict], list[dict]]:
     for name, c in TOPO["clients"].items():
         devices = c.get("devices", [])
         device_ips = ",".join(d["ip"] for d in devices)
+        branch_num = int(c["branch_id"].split("-")[1])
         env = [
             f"CLIENT_IP={c['ip']}",
             f"CLIENT_GW={c['gateway']}",
             f"BRANCH_ID={c['branch_id']}",
             f"API_URL={args.api_url}",
-            f"RUN_GENERATOR={1 if args.autostart_clients else 0}",
+            f"RATE={getattr(args, 'default_rate', 0.2)}",
+            f"SEED={20261200 + branch_num * 10}",
+            "RUN_GENERATOR=1",
+            f"START_PAUSED={0 if args.autostart_clients else 1}",
             "FLEET_MODE=1",
         ]
         if device_ips:
@@ -213,9 +217,12 @@ def main() -> int:
     ap.add_argument("--cloud-compute", default="local")
     ap.add_argument("--cloud-interface")
     ap.add_argument("--api-url", default="http://10.250.0.1:8000")
+    ap.add_argument("--default-rate", type=float, default=0.2)
     ap.add_argument("--apply-wan-profile", action="store_true")
     ap.add_argument("--autostart-clients", action="store_true")
     ap.add_argument("--start", action="store_true")
+    ap.add_argument("--update-existing", action="store_true", help="Safely update existing project nodes without deleting the project")
+    ap.add_argument("--restart-updated", action="store_true", help="Restart updated client nodes after --update-existing")
     ap.add_argument("--delete-existing", action="store_true")
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--substitute-switch", dest="substitute_switch", action="store_true")
@@ -247,13 +254,53 @@ def main() -> int:
                     "Build/load them on the GNS3 VM first (docs/gns3-topology.md)."
                 )
 
+        existing_proj = None
         for p in gns3.call("GET", "/projects") or []:
             if p["name"] == args.project_name:
-                if not args.delete_existing:
-                    raise GNS3Error(
-                        f"Project '{args.project_name}' already exists (use --delete-existing)."
-                    )
-                gns3.call("DELETE", f"/projects/{p['project_id']}")
+                existing_proj = p
+                break
+
+        if existing_proj is not None and args.update_existing:
+            pid = existing_proj["project_id"]
+            if existing_proj.get("status") != "opened":
+                gns3.call("POST", f"/projects/{pid}/open", {})
+            print(f"updating existing project {args.project_name} = {pid} (no project deletion)")
+            live_nodes = {n["name"]: n for n in gns3.call("GET", f"/projects/{pid}/nodes") or []}
+            for n in nodes:
+                if n["kind"] != "client":
+                    continue
+                live = live_nodes.get(n["name"])
+                if not live:
+                    print(f"  WARN missing node {n['name']}; create it manually or rebuild in a new project")
+                    continue
+                was_started = live.get("status") == "started"
+                if was_started:
+                    gns3.call("POST", f"/projects/{pid}/nodes/{live['node_id']}/stop", {})
+                gns3.call(
+                    "PUT",
+                    f"/projects/{pid}/nodes/{live['node_id']}",
+                    {
+                        "properties": {
+                            "environment": n["env"],
+                            "start_command": CLIENT_START,
+                        }
+                    },
+                )
+                print(f"  updated {n['name']} ({live['node_id']})")
+                if args.restart_updated or was_started:
+                    gns3.call("POST", f"/projects/{pid}/nodes/{live['node_id']}/start", {})
+                    print(f"  restarted {n['name']}")
+            print("done: updated existing client nodes safely (all routers, switches, links preserved)")
+            return 0
+
+        if existing_proj is not None:
+            if not args.delete_existing:
+                raise GNS3Error(
+                    f"Project '{args.project_name}' already exists. "
+                    "Use --update-existing to safely update client node configs without deleting, "
+                    "or pass a new --project-name. (--delete-existing permanently removes the project.)"
+                )
+            gns3.call("DELETE", f"/projects/{existing_proj['project_id']}")
         pid = gns3.call("POST", "/projects", {"name": args.project_name})["project_id"]
         print(f"project {args.project_name} = {pid}")
 

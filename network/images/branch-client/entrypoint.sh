@@ -1,7 +1,8 @@
 #!/bin/sh
 # Configure the client NIC with primary management IP plus virtual teller/ATM IPs,
-# optionally start the fleet simulator (3 tellers + 2 ATMs) or single generator,
-# then leave an interactive shell on the GNS3 console.
+# ALWAYS start the fleet control server (:9106) and Prometheus metrics server (:9105)
+# so the Experiment Control Panel and Prometheus can reach every branch immediately.
+# Traffic starts PAUSED by default (START_PAUSED=1) unless RUN_GENERATOR=1 or START_PAUSED=0.
 set -eu
 
 : "${CLIENT_IP:?CLIENT_IP must be set (CIDR)}"
@@ -25,13 +26,28 @@ fi
 ip route replace default via "$CLIENT_GW"
 echo "[lab] ${BRANCH_ID}: eth0=${CLIENT_IP} aliases=${DEVICE_IPS:-none} default via ${CLIENT_GW}"
 
-if [ "${RUN_GENERATOR:-0}" = "1" ]; then
-  mkdir -p /var/log
+# Derive default paused state: paused unless explicitly autostarted.
+if [ -z "${START_PAUSED:-}" ]; then
+  if [ "${RUN_GENERATOR:-0}" = "1" ]; then
+    START_PAUSED=0
+  else
+    START_PAUSED=1
+  fi
+fi
+
+mkdir -p /var/log
+if ! pgrep -f "generator.fleet_cli" >/dev/null 2>&1; then
+  EXTRA_ARGS=""
+  if [ "$START_PAUSED" = "1" ]; then
+    EXTRA_ARGS="--start-paused"
+  else
+    EXTRA_ARGS="--start-active"
+  fi
   BRANCH_ID="$BRANCH_ID" API_URL="${API_URL:-http://10.250.0.1:8000}" \
-    RATE="${RATE:-1.0}" FLEET_MODE="${FLEET_MODE:-1}" \
-    nohup /opt/lab/run_branch_client.sh >> /var/log/generator.log 2>&1 &
-  echo "[lab] generator started (log: /var/log/generator.log, metrics :9105, control :9106)"
+    RATE="${RATE:-0.2}" FLEET_MODE="${FLEET_MODE:-1}" \
+    nohup /opt/lab/run_branch_client.sh $EXTRA_ARGS >> /var/log/generator.log 2>&1 &
+  echo "[lab] ${BRANCH_ID}: fleet service started (metrics :9105, control :9106, paused=${START_PAUSED}, log=/var/log/generator.log)"
 else
-  echo "[lab] generator NOT started. Run: BRANCH_ID=${BRANCH_ID} /opt/lab/run_branch_client.sh"
+  echo "[lab] ${BRANCH_ID}: fleet service already running"
 fi
 exec /bin/sh

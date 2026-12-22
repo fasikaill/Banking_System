@@ -132,18 +132,18 @@ def _serialize(state: FaultState) -> dict:
 
 
 @router.get("")
-def read_faults() -> dict:
+async def read_faults() -> dict:
     _require_enabled()
     return _serialize(get_fault_state())
 
 
 @router.post("")
-def update_faults(payload: FaultUpdateRequest) -> dict:
+async def update_faults(payload: FaultUpdateRequest) -> dict:
     _require_enabled()
     return _serialize(set_fault_state(payload))
 
 
 @router.post("/reset")
-def clear_faults() -> dict:
+async def clear_faults() -> dict:
     _require_enabled()
     return _serialize(reset_fault_state())

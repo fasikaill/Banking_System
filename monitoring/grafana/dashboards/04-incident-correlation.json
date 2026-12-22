@@ -1,12 +1,20 @@
 {
   "uid": "banking-incident-correlation",
   "title": "04 - Incident Correlation (Network + Transactions + Alerts + Logs)",
-  "tags": ["banking-lab", "correlation", "loki", "5-branch"],
+  "tags": [
+    "banking-lab",
+    "correlation",
+    "loki",
+    "5-branch"
+  ],
   "timezone": "utc",
   "schemaVersion": 39,
-  "version": 2,
-  "refresh": "10s",
-  "time": { "from": "now-30m", "to": "now" },
+  "version": 6,
+  "refresh": "5s",
+  "time": {
+    "from": "now-15m",
+    "to": "now"
+  },
   "templating": {
     "list": [
       {
@@ -14,45 +22,496 @@
         "type": "custom",
         "label": "Branch ID",
         "query": "BR-01,BR-02,BR-03,BR-04,BR-05",
-        "current": { "text": "BR-01", "value": "BR-01" }
+        "includeAll": true,
+        "allValue": "BR-0[1-5]",
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        }
       }
     ]
   },
   "panels": [
     {
+      "id": 7,
+      "type": "table",
+      "title": "Service & Probe Health Status (All UP = Green)",
+      "description": "Shows any downed service/probe/DB in bold RED; shows green ALL SERVICES UP row when healthy",
+      "gridPos": {
+        "h": 6,
+        "w": 11,
+        "x": 0,
+        "y": 0
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "All Services UP"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Status"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "red",
+                      "value": null
+                    },
+                    {
+                      "color": "green",
+                      "value": 1
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background",
+                  "mode": "basic"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "0": {
+                        "text": "DOWN",
+                        "color": "red",
+                        "index": 0
+                      },
+                      "1": {
+                        "text": "ALL SERVICES UP",
+                        "color": "green",
+                        "index": 1
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "expr": "(up == 0) or (probe_success == 0) or (pg_up == 0) or label_replace(label_replace(label_replace(absent(pg_up) * 0, \"__name__\", \"pg_up_absent\", \"\", \"\"), \"job\", \"postgres-exporter\", \"\", \"\"), \"instance\", \"postgres:5432\", \"\", \"\") or label_replace(label_replace(label_replace(absent((up == 0) or (probe_success == 0) or (pg_up == 0) or absent(pg_up)), \"__name__\", \"health_check\", \"\", \"\"), \"job\", \"all-services\", \"\", \"\"), \"instance\", \"All 25 targets + PostgreSQL\", \"\", \"\")",
+          "format": "table",
+          "instant": true
+        }
+      ],
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "service": true,
+              "target_role": true
+            },
+            "renameByName": {
+              "__name__": "Check",
+              "job": "Job",
+              "instance": "Target",
+              "branch_id": "Branch",
+              "router": "Router",
+              "Value": "Status"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "table",
+      "title": "Current Alert Status (All Clear = Green)",
+      "description": "Shows FIRING (red) / PENDING (orange) alerts; shows green ALL CLEAR row when no alerts are active",
+      "gridPos": {
+        "h": 6,
+        "w": 13,
+        "x": 11,
+        "y": 0
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "All Clear"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "State"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background",
+                  "mode": "basic"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "firing": {
+                        "text": "FIRING",
+                        "color": "red",
+                        "index": 0
+                      },
+                      "pending": {
+                        "text": "PENDING",
+                        "color": "orange",
+                        "index": 1
+                      },
+                      "clear": {
+                        "text": "ALL CLEAR",
+                        "color": "green",
+                        "index": 2
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Severity"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background",
+                  "mode": "basic"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "critical": {
+                        "text": "CRITICAL",
+                        "color": "red",
+                        "index": 0
+                      },
+                      "warning": {
+                        "text": "WARNING",
+                        "color": "yellow",
+                        "index": 1
+                      },
+                      "ok": {
+                        "text": "HEALTHY",
+                        "color": "green",
+                        "index": 2
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "expr": "ALERTS{alertstate=~\"firing|pending\"} or label_replace(label_replace(label_replace(label_replace(label_replace(absent(ALERTS{alertstate=~\"firing|pending\"}), \"alertname\", \"No Active Alerts\", \"\", \"\"), \"alertstate\", \"clear\", \"\", \"\"), \"severity\", \"ok\", \"\", \"\"), \"branch_id\", \"all\", \"\", \"\"), \"service\", \"all-services\", \"\", \"\")",
+          "format": "table",
+          "instant": true
+        }
+      ],
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "__name__": true,
+              "Time": true,
+              "Value": true,
+              "job": true,
+              "domain": true
+            },
+            "renameByName": {
+              "alertname": "Alert",
+              "alertstate": "State",
+              "branch_id": "Branch",
+              "service": "Service",
+              "severity": "Severity",
+              "instance": "Target"
+            }
+          }
+        }
+      ]
+    },
+    {
       "id": 4,
       "type": "timeseries",
-      "title": "Incident & Alert Timeline (Prometheus ALERTS)",
-      "description": "1 = alert firing or pending across any branch/service",
-      "gridPos": { "h": 6, "w": 24, "x": 0, "y": 0 },
-      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "title": "Incident & Alert Timeline (Firing / Pending / Recovery)",
+      "description": "1 = alert active; drop to 0 indicates resolved/recovered",
+      "gridPos": {
+        "h": 6,
+        "w": 12,
+        "x": 0,
+        "y": 6
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "min": 0,
+          "max": 1,
+          "noValue": "0",
+          "custom": {
+            "lineInterpolation": "stepAfter",
+            "fillOpacity": 20,
+            "lineWidth": 2
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "green"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": ".*\\[firing\\].*"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": ".*\\[pending\\].*"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              }
+            ]
+          }
+        ]
+      },
       "targets": [
-        { "expr": "ALERTS{alertstate=~\"firing|pending\"}", "legendFormat": "{{alertname}} [{{alertstate}}] {{branch_id}}" }
+        {
+          "expr": "ALERTS{alertstate=~\"firing|pending\"} or label_replace(absent(ALERTS{alertstate=~\"firing|pending\"}) * 0, \"alertname\", \"All Clear\", \"\", \"\")",
+          "legendFormat": "{{alertname}} [{{alertstate}}] {{branch_id}} {{service}}"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "Unified Service Availability Timeline (1 = UP, 0 = DOWN)",
+      "description": "Single view showing API, PostgreSQL, HTTP probe, Branch ICMP average, and Branch Client availability drops",
+      "gridPos": {
+        "h": 6,
+        "w": 12,
+        "x": 12,
+        "y": 6
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "min": 0,
+          "max": 1,
+          "custom": {
+            "lineInterpolation": "stepAfter",
+            "lineWidth": 2,
+            "thresholdsStyle": {
+              "mode": "dashed"
+            }
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 0.5
+              },
+              {
+                "color": "yellow",
+                "value": 0.8
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          }
+        }
+      },
+      "targets": [
+        {
+          "expr": "up{job=\"banking-api\"}",
+          "legendFormat": "Banking API"
+        },
+        {
+          "expr": "min(pg_up)",
+          "legendFormat": "PostgreSQL"
+        },
+        {
+          "expr": "probe_success{job=\"blackbox-http-api\"}",
+          "legendFormat": "API HTTP Ready"
+        },
+        {
+          "expr": "avg(probe_success{job=\"blackbox-icmp-branches\"})",
+          "legendFormat": "Branches ICMP Avg"
+        },
+        {
+          "expr": "avg(up{job=\"traffic-generator\"})",
+          "legendFormat": "Branch Clients Avg"
+        }
       ]
     },
     {
       "id": 1,
       "type": "timeseries",
-      "title": "Selected Branch Reachability, Loss & RTT ($branch_id)",
-      "gridPos": { "h": 7, "w": 12, "x": 0, "y": 6 },
-      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "title": "Branch Reachability, Loss & RTT ($branch_id)",
+      "gridPos": {
+        "h": 7,
+        "w": 12,
+        "x": 0,
+        "y": 12
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
       "targets": [
-        { "expr": "probe_success{branch_id=\"$branch_id\"}", "legendFormat": "ICMP Up" },
-        { "expr": "probe_duration_seconds{branch_id=\"$branch_id\"}", "legendFormat": "RTT (s)" },
-        { "expr": "1 - avg_over_time(probe_success{branch_id=\"$branch_id\"}[2m])", "legendFormat": "Loss Ratio (2m)" }
+        {
+          "expr": "probe_success{branch_id=~\"$branch_id\"}",
+          "legendFormat": "{{branch_id}} ICMP Up"
+        },
+        {
+          "expr": "probe_duration_seconds{branch_id=~\"$branch_id\"}",
+          "legendFormat": "{{branch_id}} RTT (s)"
+        },
+        {
+          "expr": "1 - avg_over_time(probe_success{branch_id=~\"$branch_id\"}[1m])",
+          "legendFormat": "{{branch_id}} Loss Ratio (1m)"
+        }
       ]
     },
     {
       "id": 5,
       "type": "timeseries",
       "title": "Branch Failure Rate vs 30% Alert Threshold ($branch_id)",
-      "gridPos": { "h": 7, "w": 12, "x": 12, "y": 6 },
-      "datasource": { "type": "prometheus", "uid": "prometheus" },
-      "fieldConfig": { "defaults": { "unit": "percentunit", "min": 0, "max": 1 } },
+      "gridPos": {
+        "h": 7,
+        "w": 12,
+        "x": 12,
+        "y": 12
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "max": 1
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": ".*FAILED ratio.*"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "HighTransactionFailureRate.*"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              },
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    8,
+                    4
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
       "targets": [
         {
-          "expr": "sum by (branch_id) (rate(banking_transactions_total{branch_id=\"$branch_id\", outcome=\"FAILED\"}[2m])) / clamp_min(sum by (branch_id) (rate(banking_transactions_total{branch_id=\"$branch_id\"}[2m])), 0.001)",
-          "legendFormat": "$branch_id FAILED ratio"
+          "expr": "sum by (branch_id) (rate(banking_transactions_total{branch_id=~\"$branch_id\", outcome=\"FAILED\"}[1m])) / clamp_min(sum by (branch_id) (rate(banking_transactions_total{branch_id=~\"$branch_id\"}[1m])), 0.001)",
+          "legendFormat": "{{branch_id}} FAILED ratio"
         },
         {
           "expr": "vector(0.30)",
@@ -64,21 +523,130 @@
       "id": 2,
       "type": "timeseries",
       "title": "Client vs API Transaction Outcomes ($branch_id)",
-      "gridPos": { "h": 7, "w": 24, "x": 0, "y": 13 },
-      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": {
+        "h": 7,
+        "w": 24,
+        "x": 0,
+        "y": 19
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
       "targets": [
-        { "expr": "sum by (outcome) (rate(traffic_generator_requests_total{branch_id=\"$branch_id\"}[1m]))", "legendFormat": "Client {{outcome}}" },
-        { "expr": "sum by (outcome) (rate(banking_transactions_total{branch_id=\"$branch_id\"}[1m]))", "legendFormat": "API {{outcome}}" }
-      ]
+        {
+          "expr": "sum by (outcome) (rate(traffic_generator_requests_total{branch_id=~\"$branch_id\"}[30s]))",
+          "legendFormat": "Client {{outcome}}"
+        },
+        {
+          "expr": "sum by (outcome) (rate(banking_transactions_total{branch_id=~\"$branch_id\"}[30s]))",
+          "legendFormat": "API {{outcome}}"
+        }
+      ],
+      "fieldConfig": {
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": ".*COMPLETED.*"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "green"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": ".*REJECTED.*"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "yellow"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": ".*FAILED.*"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": ".*NETWORK_ERROR.*"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              }
+            ]
+          }
+        ]
+      }
     },
     {
       "id": 3,
       "type": "logs",
-      "title": "Correlated Structured JSON Logs for $branch_id (Loki)",
-      "gridPos": { "h": 11, "w": 24, "x": 0, "y": 20 },
-      "datasource": { "type": "loki", "uid": "loki" },
+      "title": "Correlated Structured JSON Logs ($branch_id, Loki)",
+      "gridPos": {
+        "h": 10,
+        "w": 12,
+        "x": 0,
+        "y": 26
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
       "targets": [
-        { "expr": "{service=\"banking-observability-api\", branch_id=\"$branch_id\"} | json" }
+        {
+          "expr": "{service=\"banking-observability-api\", branch_id=~\"$branch_id\"} | json"
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "type": "logs",
+      "title": "All API Errors, Faults & Warnings (Global, Loki)",
+      "description": "Includes DB outages, injected faults, non-branch balance/account 5xx errors, and unhandled exceptions",
+      "gridPos": {
+        "h": 10,
+        "w": 12,
+        "x": 12,
+        "y": 26
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "targets": [
+        {
+          "expr": "{service=\"banking-observability-api\"} | json | level=~\"ERROR|WARNING\""
+        }
       ]
     }
   ]

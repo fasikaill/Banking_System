@@ -28,7 +28,16 @@ def main() -> None:
     parser.add_argument("--metrics-port", type=int, default=int(os.getenv("METRICS_PORT", "9105")))
     parser.add_argument("--control-port", type=int, default=int(os.getenv("CONTROL_PORT", "9106")))
     parser.add_argument("--no-bind-ips", action="store_true")
-    parser.add_argument("--start-paused", action="store_true")
+    parser.add_argument(
+        "--start-paused",
+        action="store_true",
+        default=os.getenv("START_PAUSED", "1") == "1",
+    )
+    parser.add_argument(
+        "--start-active",
+        action="store_true",
+        help="Override START_PAUSED=1 and run immediately",
+    )
     args = parser.parse_args()
 
     raw_devices = os.getenv("DEVICES_JSON")
@@ -49,7 +58,7 @@ def main() -> None:
             bind_ips=bind_ips,
         )
 
-    if args.start_paused:
+    if args.start_paused and not args.start_active:
         for d in devices:
             d.enabled = False
 
